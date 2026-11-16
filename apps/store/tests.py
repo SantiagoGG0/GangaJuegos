@@ -301,6 +301,21 @@ class LaunchBannerTests(TestCase):
         Juego.objects.filter(pk=self.juego.pk).update(active=False)
         self.assertIsNone(self._set(launch_active=True).context['launch'])
 
+    def test_survives_catalog_reload(self):
+        """Borrar todo y volver a cargar el catálogo cambia el id del juego: el banner lo reencuentra por slug."""
+        import datetime
+        from django.utils import timezone
+        self._set(launch_active=True, launch_juego=self.juego, launch_slug=self.juego.slug,
+                  launch_at=timezone.now() + datetime.timedelta(days=3))
+        self.juego.delete()  # launch_juego queda en NULL (SET_NULL)
+        Juego.objects.create(title='Grand Theft Auto VI', slug='grand-theft-auto-vi', platform='PS5',
+                             genre='Acción', price_primary=179900, price_secondary=129900)
+        self.row.refresh_from_db()
+        self.assertIsNone(self.row.launch_juego_id)
+        resp = self._set()
+        self.assertIsNotNone(resp.context['launch'])
+        self.assertContains(resp, 'href="/juego/grand-theft-auto-vi/" class="gj-launch"')
+
     def test_migration_sets_gta6(self):
         import importlib
         from django.apps import apps as django_apps

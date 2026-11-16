@@ -188,9 +188,11 @@ def _launch_banner(settings_row, shaped):
     Cuando llega la fecha cambia solo a "¡Ya disponible!"."""
     from django.utils import timezone
 
-    if not (settings_row.launch_active and settings_row.launch_at and settings_row.launch_juego_id):
+    if not (settings_row.launch_active and settings_row.launch_at):
         return None
     g = shaped.get(settings_row.launch_juego_id)
+    if not g and settings_row.launch_slug:
+        g = next((x for x in shaped.values() if x['slug'] == settings_row.launch_slug), None)
     if not g:
         return None
     at = timezone.localtime(settings_row.launch_at)

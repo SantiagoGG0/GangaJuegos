@@ -722,6 +722,8 @@ def tab_lanzamiento(request):
 
     ctx = base_context(request, 'lanzamiento')
     row = SiteSettings.load_fresh()
+    if not row.launch_juego_id and row.launch_slug:  # el catálogo se recargó: reencontrar el juego por slug
+        row.launch_juego = Juego.objects.filter(slug=row.launch_slug).first()
     errors = {}
     if request.method == 'POST':
         p = request.POST
@@ -739,11 +741,12 @@ def tab_lanzamiento(request):
         if active and not raw_at:
             errors['launch_at'] = 'Pon la fecha y hora del lanzamiento.'
         row.launch_active, row.launch_juego = active, juego
+        row.launch_slug = juego.slug if juego else ''
         row.launch_title = p.get('launch_title', '').strip()[:80]
         row.launch_subtitle = p.get('launch_subtitle', '').strip()[:160]
         row.launch_at = at if 'launch_at' not in errors else row.launch_at
         if not errors:
-            row.save(update_fields=['launch_active', 'launch_juego', 'launch_title', 'launch_subtitle', 'launch_at'])
+            row.save(update_fields=['launch_active', 'launch_juego', 'launch_slug', 'launch_title', 'launch_subtitle', 'launch_at'])
             messages.success(request, 'Banner de lanzamiento guardado.' if active else 'Banner de lanzamiento oculto.')
             return redirect('gsadmin:dashboard_lanzamiento')
         messages.error(request, 'Revisa los campos marcados.')

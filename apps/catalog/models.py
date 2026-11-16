@@ -377,6 +377,9 @@ class SiteSettings(models.Model):
     launch_title = models.CharField('título del banner', max_length=80, blank=True)
     launch_subtitle = models.CharField('texto del banner', max_length=160, blank=True)
     launch_at = models.DateTimeField('fecha y hora de lanzamiento', null=True, blank=True)
+    # Respaldo del juego por slug: si el catálogo se vuelve a cargar (borrar todo + carga masiva),
+    # el juego cambia de id y launch_juego queda vacío; con el slug se reencuentra solo.
+    launch_slug = models.CharField('slug del juego del lanzamiento', max_length=180, blank=True)
 
     class Meta:
         verbose_name = 'configuración del sitio'
