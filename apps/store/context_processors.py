@@ -52,6 +52,25 @@ def promo_coupon(settings_row=None):
     return {'code': cupon.code, 'off': off, 'label': f'{cupon.code} · {off}'}
 
 
+def sale_campaign(settings_row, menu):
+    """Campaña de descuentos activa (panel → Campaña) o None. Se oculta sola al terminar."""
+    from django.utils import timezone
+
+    ends = settings_row.sale_ends_at
+    if not (settings_row.sale_active and ends):
+        return None
+    left = int((ends - timezone.now()).total_seconds())
+    if left <= 0:
+        return None
+    title = settings_row.sale_title or 'Black Friday'
+    a, _, b = title.partition(' ')
+    return {
+        'title': title, 'title_a': a if b else '', 'title_b': b or a, 'subtitle': settings_row.sale_subtitle,
+        'max_disc': menu['max_disc'], 'covers': menu['sale_covers'], 'target': ends.isoformat(),
+        'parts': [(left // 86400, 'Días'), (left % 86400 // 3600, 'Horas'), (left % 3600 // 60, 'Min'), (left % 60, 'Seg')],
+    }
+
+
 def genre_count(games, genre):
     g = genre.lower()
     return sum(1 for x in games if g in x.genre.lower())
@@ -76,6 +95,8 @@ def _menu_data(currency):
         'genres': [g for g in genres if g['count']],
         'feat': shaped[feat_obj.pk] if feat_obj else None,
         'deals3': [shaped[g.pk] for g in deal_games[:3]],
+        'max_disc': deal_games[0].discount_percent if deal_games else 0,
+        'sale_covers': [shaped[g.pk] for g in deal_games if shaped[g.pk]['has_cover']][:3],
         'toast_json': json.dumps(toast, ensure_ascii=False).replace('<', '\\u003c'),
     }
 
@@ -156,6 +177,7 @@ def global_context(request):
             {'label': 'Mayor descuento', 'url': '/ofertas/?sort=Mayor+descuento'},
         ],
         'promo': promo,
+        'sale': sale_campaign(settings_row, menu),
         'overlay_toast': url_name in ('home', 'catalog', 'deals', 'combos', 'plus', 'giftcards'),
         'overlay_promo': bool(promo) and url_name in ('home', 'catalog', 'deals'),
         'toast_json': menu['toast_json'],

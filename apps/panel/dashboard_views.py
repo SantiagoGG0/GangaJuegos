@@ -37,6 +37,7 @@ TABS = [
     ('carga', 'Carga masiva', 'gsadmin:products_bulk', 'Importar'),
     ('plus', 'PS Plus', 'gsadmin:dashboard_plus', 'Suscripciones'),
     ('lanzamiento', 'Lanzamiento', 'gsadmin:dashboard_lanzamiento', 'Banner del home'),
+    ('campana', 'Campaña', 'gsadmin:dashboard_campana', 'Black Friday y otras'),
     ('contacto', 'Contacto', 'gsadmin:dashboard_contacto', 'WhatsApp y redes'),
 ]
 
@@ -758,3 +759,41 @@ def tab_lanzamiento(request):
         'released': bool(row.launch_at and row.launch_at <= timezone.now()),
     })
     return render(request, 'panel/lanzamiento.html', ctx)
+
+
+def tab_campana(request):
+    """Campaña de descuentos (Black Friday, Cyber Monday…): banner del home con
+    cuenta regresiva, cinta superior negra y títulos de ofertas. Se apaga sola al terminar."""
+    from apps.catalog.models import SiteSettings
+
+    ctx = base_context(request, 'campana')
+    row = SiteSettings.load_fresh()
+    errors = {}
+    if request.method == 'POST':
+        p = request.POST
+        active = p.get('sale_active') == '1'
+        ends = None
+        raw = p.get('sale_ends_at', '').strip()
+        if raw:
+            try:
+                ends = timezone.make_aware(datetime.datetime.fromisoformat(raw))
+            except ValueError:
+                errors['sale_ends_at'] = 'Fecha no válida.'
+        if active and not raw:
+            errors['sale_ends_at'] = 'Pon la fecha y hora en que termina la campaña.'
+        row.sale_active = active
+        row.sale_title = p.get('sale_title', '').strip()[:40]
+        row.sale_subtitle = p.get('sale_subtitle', '').strip()[:160]
+        row.sale_ends_at = ends if 'sale_ends_at' not in errors else row.sale_ends_at
+        if not errors:
+            row.save(update_fields=['sale_active', 'sale_title', 'sale_subtitle', 'sale_ends_at'])
+            messages.success(request, 'Campaña guardada.' if active else 'Campaña desactivada.')
+            return redirect('gsadmin:dashboard_campana')
+        messages.error(request, 'Revisa los campos marcados.')
+    ends_local = timezone.localtime(row.sale_ends_at) if row.sale_ends_at else None
+    ctx.update({
+        'row': row, 'errors': errors,
+        'ends_value': ends_local.strftime('%Y-%m-%dT%H:%M') if ends_local else '',
+        'ended': bool(row.sale_ends_at and row.sale_ends_at <= timezone.now()),
+    })
+    return render(request, 'panel/campana.html', ctx)

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block content %}
 <main data-page="1" data-screen-label="Home" style="display:flex;flex-direction:column;gap:var(--secGap);padding-bottom:var(--secGap)">
+  {% if sale %}{% include "partials/sale_banner.html" %}{% endif %}
   {% if launch %}{% include "partials/launch_banner.html" %}{% endif %}
   <section data-spotlight="1" style="position:relative;z-index:4;border-bottom:1px solid rgba(252,248,243,.1)">
     <div style="position:absolute;inset:0;overflow:hidden;pointer-events:none">
@@ -81,7 +82,7 @@
   {% if deals %}
   <section style="max-width:var(--maxW);width:100%;margin:0 auto;padding:0 var(--pad);display:flex;flex-direction:column;gap:16px">
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
-      <h2 data-reveal="left" style="margin:0;font:italic 900 var(--h2)/1 'Archivo',sans-serif;font-stretch:112%;text-transform:uppercase;display:flex;align-items:center;gap:10px"><span style="width:6px;height:0.9em;background:#FC5F01;transform:skewX(-14deg)"></span>Ofertas de la semana</h2>
+      <h2 data-reveal="left" style="margin:0;font:italic 900 var(--h2)/1 'Archivo',sans-serif;font-stretch:112%;text-transform:uppercase;display:flex;align-items:center;gap:10px"><span style="width:6px;height:0.9em;background:#FC5F01;transform:skewX(-14deg)"></span>{% if sale %}Ofertas {{ sale.title }}{% else %}Ofertas de la semana{% endif %}</h2>
       <a href="{% url 'store:deals' %}" style="font-size:14px;font-weight:700;white-space:nowrap">Ver todas →</a>
     </div>
     <div data-reveal="fade" style="overflow:hidden;margin:0 calc(-1 * var(--pad));-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)">

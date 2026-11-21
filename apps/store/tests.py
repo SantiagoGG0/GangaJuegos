@@ -325,3 +325,39 @@ class LaunchBannerTests(TestCase):
         self.assertTrue(self.row.launch_active)
         self.assertEqual(self.row.launch_juego_id, self.juego.pk)
         self.assertEqual(self.row.launch_at, mig.LAUNCH_AT)
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False)
+class SaleCampaignTests(TestCase):
+    def setUp(self):
+        from apps.catalog.models import SiteSettings
+        Juego.objects.create(title='Juego Rebajado', slug='rebajado', platform='PS5', genre='Acción',
+                             price_primary=30000, old_price_primary=100000, price_secondary=15000)
+        self.row = SiteSettings.load_fresh()
+
+    def _set(self, url='store:home', **kw):
+        for k, v in kw.items():
+            setattr(self.row, k, v)
+        self.row.save()
+        return self.client.get(reverse(url))
+
+    def test_banner_marquee_and_titles(self):
+        import datetime
+        from django.utils import timezone
+        resp = self._set(sale_active=True, sale_title='Black Friday', sale_ends_at=timezone.now() + datetime.timedelta(days=2, hours=1))
+        sale = resp.context['sale']
+        self.assertEqual((sale['title_a'], sale['title_b'], sale['max_disc']), ('Black', 'Friday', 70))
+        self.assertEqual(sale['parts'][0][0], 2)
+        self.assertContains(resp, 'class="gj-sale"')
+        self.assertContains(resp, 'Black Friday · hasta -70%')  # cinta superior
+        self.assertContains(resp, 'Ofertas Black Friday')
+        self.assertContains(self.client.get(reverse('store:deals')), 'Ofertas Black Friday')
+
+    def test_hidden_when_inactive_or_ended(self):
+        import datetime
+        from django.utils import timezone
+        self.assertIsNone(self._set(sale_active=False, sale_ends_at=timezone.now() + datetime.timedelta(days=1)).context['sale'])
+        resp = self._set(sale_active=True, sale_ends_at=timezone.now() - datetime.timedelta(minutes=1))
+        self.assertIsNone(resp.context['sale'])
+        self.assertNotContains(resp, 'gj-sale')
+        self.assertContains(resp, 'Ofertas de la semana')

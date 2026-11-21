@@ -88,6 +88,48 @@ select option { color: #011E4F; background: #FCF8F3; }
   .gj-feat > .hv-card:last-child { margin-right: auto; }
 }
 
+/* Home · campaña de descuentos (Black Friday) */
+.gj-sale { --saleH: 46px; position: relative; display: flex; flex-direction: column; gap: 18px; padding: 22px 18px 18px; border-radius: 14px; overflow: hidden; isolation: isolate; color: #FCF8F3; background: #08080B; border: 1px solid rgba(252,198,2,.38); box-shadow: 0 24px 60px -24px rgba(252,95,1,.65); }
+.gj-sale:hover { color: #FCF8F3; }
+.gj-sale:hover .gj-sale-btn { filter: brightness(1.08); transform: translateY(-1px); }
+.gj-sale-stripes { position: absolute; inset: 0; z-index: -2; background: repeating-linear-gradient(-45deg, rgba(252,198,2,.07) 0 14px, transparent 14px 28px); -webkit-mask-image: linear-gradient(100deg, transparent 25%, #000 80%); mask-image: linear-gradient(100deg, transparent 25%, #000 80%); }
+.gj-sale-glow { position: absolute; z-index: -1; width: 520px; height: 520px; right: -160px; top: -260px; border-radius: 50%; background: radial-gradient(circle, rgba(252,95,1,.5), transparent 65%); }
+.gj-sale-text { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
+.gj-sale-kicker { padding: 5px 10px; background: #FCC602; color: #08080B; font: italic 800 11px/1 'Archivo', sans-serif; letter-spacing: .12em; text-transform: uppercase; transform: skewX(-10deg); }
+.gj-sale-title { margin: 0; display: flex; flex-wrap: wrap; gap: 0 .22em; font: italic 900 var(--saleH)/.92 'Archivo', sans-serif; font-stretch: 112%; text-transform: uppercase; }
+.gj-sale-w1 { color: transparent; -webkit-text-stroke: 2px #FCF8F3; }
+.gj-sale-w2 { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
+.gj-sale-fan { position: relative; height: 150px; display: flex; align-items: center; justify-content: center; }
+.gj-sale-fan img { position: absolute; width: 92px; aspect-ratio: 3/4; height: auto; object-fit: cover; border-radius: 8px; border: 2px solid #08080B; box-shadow: 0 14px 30px -10px rgba(0,0,0,.9); }
+.gj-sale-fan img:nth-of-type(1) { transform: translateX(-64px) rotate(-12deg); }
+.gj-sale-fan img:nth-of-type(2) { z-index: 2; transform: translateY(-6px) scale(1.08); }
+.gj-sale-fan img:nth-of-type(3) { transform: translateX(64px) rotate(12deg); }
+.gj-sale-sticker { position: absolute; z-index: 3; top: 0; left: calc(50% + 58px); width: 82px; height: 82px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #FCC602; color: #08080B; transform: rotate(-14deg); box-shadow: 0 0 0 4px #08080B, 0 0 0 6px #FCC602, 0 12px 30px -6px rgba(252,95,1,.8); text-transform: uppercase; animation: gjSalePulse 2.4s ease-in-out infinite; }
+.gj-sale-sticker.solo { position: relative; top: auto; left: auto; }
+.gj-sale-sticker small { font: italic 800 11px/1 'Archivo', sans-serif; letter-spacing: .08em; }
+.gj-sale-sticker b { font: italic 900 25px/1 'Archivo', sans-serif; }
+@keyframes gjSalePulse { 50% { transform: rotate(-14deg) scale(1.07); } }
+@media (prefers-reduced-motion: reduce) { .gj-sale-sticker { animation: none; } }
+.gj-sale-side { display: flex; flex-direction: column; gap: 10px; }
+.gj-sale-ends { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #B9B9C4; }
+.gj-sale-count { display: flex; gap: 6px; }
+.gj-sale-unit { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border-radius: 8px; background: #15151B; border: 1px solid rgba(252,248,243,.12); }
+.gj-sale-unit span { font: italic 900 28px/1 'Archivo', sans-serif; font-variant-numeric: tabular-nums; color: #FCF8F3; }
+.gj-sale-unit small { font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #9C9CA8; }
+.gj-sale-btn { display: flex; align-items: center; justify-content: center; height: 50px; padding: 0 22px; border-radius: 4px; background: var(--grad); color: #08080B; font: italic 900 16px/1 'Archivo', sans-serif; text-transform: uppercase; transition: transform .15s, filter .15s; white-space: nowrap; }
+@media (min-width: 900px) {
+  .gj-sale { --saleH: 64px; display: grid; grid-template-columns: minmax(0, 1fr) 300px auto; align-items: center; gap: 28px; padding: 28px 32px; }
+  .gj-sale-fan { height: 190px; }
+  .gj-sale-fan img { width: 112px; }
+  .gj-sale-fan img:nth-of-type(1) { transform: translateX(-78px) rotate(-12deg); }
+  .gj-sale-fan img:nth-of-type(3) { transform: translateX(78px) rotate(12deg); }
+  .gj-sale-sticker { width: 92px; height: 92px; left: calc(50% + 70px); top: -2px; }
+  .gj-sale-sticker b { font-size: 28px; }
+  .gj-sale-unit { width: 70px; flex: 0 0 auto; }
+  .gj-sale-unit span { font-size: 32px; }
+}
+@media (min-width: 1360px) { .gj-sale { --saleH: 80px; } }
+
 /* Home · banner de lanzamiento con cuenta regresiva */
 :root { --launchH: 30px; }
 @media (min-width: 900px) { :root { --launchH: 40px; } }

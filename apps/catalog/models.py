@@ -380,6 +380,12 @@ class SiteSettings(models.Model):
     # Respaldo del juego por slug: si el catálogo se vuelve a cargar (borrar todo + carga masiva),
     # el juego cambia de id y launch_juego queda vacío; con el slug se reencuentra solo.
     launch_slug = models.CharField('slug del juego del lanzamiento', max_length=180, blank=True)
+    # Campaña de descuentos (Black Friday, Cyber Monday…): banner del home, cinta superior
+    # y títulos de ofertas. Se apaga sola cuando pasa la fecha de fin.
+    sale_active = models.BooleanField('campaña activa', default=False)
+    sale_title = models.CharField('nombre de la campaña', max_length=40, blank=True)
+    sale_subtitle = models.CharField('texto de la campaña', max_length=160, blank=True)
+    sale_ends_at = models.DateTimeField('la campaña termina', null=True, blank=True)
 
     class Meta:
         verbose_name = 'configuración del sitio'

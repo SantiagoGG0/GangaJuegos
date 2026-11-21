@@ -1,0 +1,27 @@
+{# Banner de campaña de descuentos (panel → Campaña). La cuenta corre con JS (ganga-store.js) y al terminar se oculta #}
+<section data-sale-wrap="1" style="max-width:var(--maxW);width:100%;margin:0 auto calc(-1 * var(--secGap));padding:16px var(--pad) 0;position:relative;z-index:5">
+  <a href="{% url 'store:deals' %}" class="gj-sale" data-sale="1" data-target="{{ sale.target }}" data-reveal="scale">
+    <div aria-hidden="true" class="gj-sale-stripes"></div>
+    <div aria-hidden="true" class="gj-sale-glow"></div>
+    <div class="gj-sale-text">
+      <span class="gj-sale-kicker">Solo por tiempo limitado</span>
+      <h2 class="gj-sale-title">{% if sale.title_a %}<span class="gj-sale-w1">{{ sale.title_a }}</span>{% endif %}<span class="gj-sale-w2">{{ sale.title_b }}</span></h2>
+      {% if sale.subtitle %}<p style="margin:0;font-size:15px;line-height:22px;color:#D5D5DD;max-width:440px">{{ sale.subtitle }}</p>{% endif %}
+    </div>
+    {% if sale.covers or sale.max_disc %}
+    <div class="gj-sale-fan" aria-hidden="true">
+      {% for g in sale.covers %}<img src="{{ g.cover_url }}" alt="" width="300" height="400" loading="lazy" decoding="async">{% endfor %}
+      {% if sale.max_disc %}<span class="gj-sale-sticker{% if not sale.covers %} solo{% endif %}"><small>Hasta</small><b>-{{ sale.max_disc }}%</b></span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="gj-sale-side">
+      <span class="gj-sale-ends">Termina en</span>
+      <div class="gj-sale-count" aria-label="Tiempo para que termine la campaña">
+        {% for n, label in sale.parts %}
+          <div class="gj-sale-unit"><span data-sale-n="{{ forloop.counter0 }}">{{ n|stringformat:"02d" }}</span><small>{{ label }}</small></div>
+        {% endfor %}
+      </div>
+      <span class="gj-sale-btn">Ver ofertas →</span>
+    </div>
+  </a>
+</section>

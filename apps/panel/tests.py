@@ -414,3 +414,31 @@ class LaunchPanelTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Elige el juego')
         self.assertContains(resp, 'Pon la fecha')
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class SalePanelTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('a@a.co', 'x', nombre='Admin'))
+        self.url = reverse('gsadmin:dashboard_campana')
+
+    def test_save_campaign(self):
+        from django.utils import timezone
+
+        from apps.catalog.models import SiteSettings
+        self.assertContains(self.client.get(self.url), 'Campaña activa')
+        resp = self.client.post(self.url, {'sale_active': '1', 'sale_title': 'Cyber Monday', 'sale_subtitle': 'Solo hoy',
+                                           'sale_ends_at': '2026-12-01T23:59'})
+        self.assertRedirects(resp, self.url)
+        row = SiteSettings.load_fresh()
+        self.assertTrue(row.sale_active)
+        self.assertEqual(row.sale_title, 'Cyber Monday')
+        self.assertEqual(timezone.localtime(row.sale_ends_at).strftime('%Y-%m-%d %H:%M'), '2026-12-01 23:59')
+
+    def test_active_requires_end_date(self):
+        resp = self.client.post(self.url, {'sale_active': '1', 'sale_ends_at': ''})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'Pon la fecha')

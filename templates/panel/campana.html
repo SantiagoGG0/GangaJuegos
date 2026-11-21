@@ -1,0 +1,36 @@
+{% extends "panel/shell.html" %}
+{% block panel %}
+<form method="post" data-screen-label="Panel · Campaña" style="display:flex;flex-direction:column;gap:16px;margin:0;max-width:760px">
+  {% csrf_token %}
+  <div style="font-size:14px;line-height:21px;color:#4A5A78">Campaña de descuentos (Black Friday, Cyber Monday, Navidad…). Mientras está activa, el home muestra un banner negro con cuenta regresiva que lleva a <strong>Ofertas</strong>, la cinta de arriba se vuelve negra y los títulos de ofertas usan el nombre de la campaña. El "Hasta -X%" sale solo del mayor descuento del catálogo. <strong>Se apaga sola</strong> cuando llega la fecha de fin.{% if ended and row.sale_active %} <strong style="color:#9A2A00">(La fecha de fin ya pasó: hoy no se muestra.)</strong>{% endif %}</div>
+
+  <div style="background:#fff;border:1px solid #E6DED2;border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:16px">
+    <label style="display:flex;align-items:center;gap:10px;font-size:14px;font-weight:800;cursor:pointer">
+      <input type="checkbox" name="sale_active" value="1" {% if row.sale_active %}checked{% endif %} style="width:18px;height:18px">
+      Campaña activa
+    </label>
+
+    <label style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:13px;font-weight:800">Nombre</span>
+      <input name="sale_title" value="{{ row.sale_title }}" maxlength="40" placeholder="Black Friday" style="height:40px;max-width:320px;padding:0 12px;border:1px solid #E6DED2;border-radius:4px;background:#FCF8F3;font-size:14px">
+      <span style="font-size:12px;color:#4A5A78">La primera palabra sale con contorno y el resto en degradado (ej: <em>Black</em> <strong>Friday</strong>, <em>Cyber</em> <strong>Monday</strong>).</span>
+    </label>
+
+    <label style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:13px;font-weight:800">Texto</span>
+      <input name="sale_subtitle" value="{{ row.sale_subtitle }}" maxlength="160" placeholder="Opcional, ej: Los descuentos más grandes del año." style="height:40px;max-width:640px;padding:0 12px;border:1px solid #E6DED2;border-radius:4px;background:#FCF8F3;font-size:14px">
+    </label>
+
+    <label style="display:flex;flex-direction:column;gap:6px">
+      <span style="font-size:13px;font-weight:800">Termina (hora de Colombia)</span>
+      <input type="datetime-local" name="sale_ends_at" value="{{ ends_value }}" style="height:40px;max-width:260px;padding:0 10px;border:1px solid {% if errors.sale_ends_at %}#C93000{% else %}#E6DED2{% endif %};border-radius:4px;background:#FCF8F3;font-size:14px">
+      {% if errors.sale_ends_at %}<span style="font-size:12px;color:#9A2A00">{{ errors.sale_ends_at }}</span>{% endif %}
+    </label>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <button type="submit" style="height:44px;padding:0 20px;border:0;border-radius:4px;background:linear-gradient(90deg,#FC3C00,#FC8B01 60%,#FCC602);color:#011E4F;font:italic 800 14px/1 'Archivo',sans-serif;text-transform:uppercase;cursor:pointer">Guardar</button>
+    <a href="/" target="_blank" rel="noopener" style="font-size:13px;font-weight:700">Ver en la tienda ↗</a>
+  </div>
+</form>
+{% endblock %}
