@@ -93,7 +93,7 @@ FEATURED_TAGLINES = {
 TESTIMONIALS = [{"name": t["name"], "text": t["text"]} for t in REVIEWS_FALLBACK]
 
 COUPONS = [
-    {"code": "BIENVENIDO10", "tipo": "porcentaje", "valor": "10", "usos_actuales": 184, "usos_max": 500, "vence": date(2027, 12, 31)},
+    {"code": "BIENVENIDO5", "tipo": "porcentaje", "valor": "5", "usos_actuales": 0, "usos_max": 500, "vence": date(2027, 12, 31)},
     {"code": "PSPLUS15", "tipo": "porcentaje", "valor": "15", "usos_actuales": 62, "usos_max": 200, "vence": date(2027, 4, 30)},
     {"code": "ECUADOR5", "tipo": "monto_fijo", "valor": "5", "usos_actuales": 41, "usos_max": 100, "vence": date(2027, 5, 15)},
     {"code": "NAVIDAD25", "tipo": "porcentaje", "valor": "25", "usos_actuales": 500, "usos_max": 500, "vence": date(2027, 1, 6)},

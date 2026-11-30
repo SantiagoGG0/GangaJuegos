@@ -469,3 +469,58 @@ class ConsoleSelectorTests(TestCase):
         self.assertEqual((j.price_primary_ps4, j.price_secondary_ps4, j.old_price_primary_ps4), (100, 50, 120))
         self.assertFalse(j.secondary_ps4_available)
         self.assertEqual((j.price_primary, j.price_secondary), (100, 50))
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False)
+class CouponRequiresAccountTests(TestCase):
+    """Cualquier cupón se canjea solo con la sesión iniciada."""
+
+    def setUp(self):
+        from apps.catalog.models import Cupon
+        Cupon.objects.create(code='BIENVENIDO5', tipo='porcentaje', valor=5)
+        self.juego = Juego.objects.create(title='Juego', slug='juego', platform='PS5', genre='Acción',
+                                          price_primary=100000, price_secondary=60000)
+        self.client.post(reverse('orders:cart_add'), {'type': 'juego', 'id': self.juego.pk, 'acc': 'primaria'})
+
+    def test_anonymous_is_sent_to_create_account_and_gets_no_discount(self):
+        resp = self.client.post(reverse('orders:apply_coupon'), {'code': 'bienvenido5'})
+        self.assertRedirects(resp, reverse('store:auth') + '?tab=signup&next=' + reverse('store:cart'),
+                             fetch_redirect_response=False)
+        auth = self.client.get(resp['Location'])
+        self.assertContains(auth, 'Para usar el cupón')
+        cart = self.client.get(reverse('store:cart'))
+        self.assertEqual(cart.context['total'], '$ 100.000')
+        self.assertContains(cart, 'crea tu cuenta')
+
+    def test_coupon_applies_after_signing_up(self):
+        from django.contrib.auth import get_user_model
+        self.client.post(reverse('orders:apply_coupon'), {'code': 'BIENVENIDO5'})
+        user = get_user_model().objects.create_user('c@c.co', 'secreto123', nombre='Cliente')
+        self.client.force_login(user)
+        cart = self.client.get(reverse('store:cart'))
+        self.assertEqual(cart.context['total'], '$ 95.000')  # 5 %
+
+    def test_logged_in_user_can_apply_any_coupon(self):
+        from django.contrib.auth import get_user_model
+        from apps.catalog.models import Cupon
+        Cupon.objects.create(code='PSPLUS15', tipo='porcentaje', valor=15)
+        self.client.force_login(get_user_model().objects.create_user('d@d.co', 'secreto123', nombre='D'))
+        resp = self.client.post(reverse('orders:apply_coupon'), {'code': 'PSPLUS15'})
+        self.assertRedirects(resp, reverse('store:cart'), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse('store:cart')).context['total'], '$ 85.000')
+
+    def test_migration_switches_welcome_coupon_to_5_percent(self):
+        import importlib
+        from decimal import Decimal
+        from django.apps import apps as django_apps
+        from apps.catalog.models import Cupon, SiteSettings
+        Cupon.objects.filter(code='BIENVENIDO5').delete()
+        Cupon.objects.create(code='BIENVENIDO10', tipo='porcentaje', valor=10, usos_actuales=184, usos_max=500)
+        row = SiteSettings.load_fresh()
+        row.promo_coupon = 'BIENVENIDO10'
+        row.save()
+        importlib.import_module('apps.catalog.migrations.0023_cupon_bienvenida_5').forwards(django_apps, None)
+        new = Cupon.objects.get(code='BIENVENIDO5')
+        self.assertEqual((new.tipo, new.valor, new.usos_actuales, new.activo), ('porcentaje', Decimal('5.00'), 0, True))
+        self.assertFalse(Cupon.objects.get(code='BIENVENIDO10').activo)
+        self.assertEqual(SiteSettings.load_fresh().promo_coupon, 'BIENVENIDO5')

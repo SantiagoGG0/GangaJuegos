@@ -144,6 +144,10 @@ def apply_coupon(request):
         return redirect('store:cart')
     request.session.pop('referral_code', None)  # solo un código por compra
     request.session['coupon_code'] = cupon.code
+    if not request.user.is_authenticated:
+        # se aplica solo al volver al carrito con la sesión iniciada
+        from django.urls import reverse
+        return redirect(f"{reverse('store:auth')}?tab=signup&next={reverse('store:cart')}")
     messages.success(request, f'Cupón aplicado: {cupon.valor_display} de descuento', extra_tags='cart')
     return redirect('store:cart')
 

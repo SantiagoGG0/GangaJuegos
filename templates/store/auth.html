@@ -12,6 +12,7 @@
     <button type="button" data-auth-tab="login" style="flex:1;border:0;cursor:pointer;height:40px;border-radius:2px;font-weight:700;font-size:14px;background:{% if tab == 'login' %}#FCF8F3{% else %}transparent{% endif %};color:{% if tab == 'login' %}#011E4F{% else %}#C9D4E8{% endif %}">Ingresar</button>
     <button type="button" data-auth-tab="signup" style="flex:1;border:0;cursor:pointer;height:40px;border-radius:2px;font-weight:700;font-size:14px;background:{% if tab == 'signup' %}#FCF8F3{% else %}transparent{% endif %};color:{% if tab == 'signup' %}#011E4F{% else %}#C9D4E8{% endif %}">Crear cuenta</button>
   </div>
+  {% if request.session.coupon_code %}<div style="padding:12px 14px;border-radius:8px;background:rgba(252,198,2,.12);border:1px solid rgba(252,198,2,.45);font-size:14px;line-height:20px;color:#FCF8F3">Para usar el cupón <strong style="color:#FCC602">{{ request.session.coupon_code }}</strong> crea tu cuenta o ingresa. Se aplica solo al volver al carrito.</div>{% endif %}
   <form method="post" action="{% url 'store:auth' %}" data-reveal="scale" style="background:#FCF8F3;color:#011E4F;border-radius:8px;padding:20px;display:flex;flex-direction:column;gap:14px;margin:0">
     {% csrf_token %}
     <input type="hidden" name="tab" value="{{ tab }}" data-auth-tab-input="1">

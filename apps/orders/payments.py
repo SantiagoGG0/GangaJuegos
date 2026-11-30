@@ -120,6 +120,10 @@ def apply_coupon_code(request, total_cop):
     code = (request.session.get('coupon_code') or '').strip()
     if not code or request.session.get('referral_code'):  # solo un código por compra
         return '', total_cop
+    # Los cupones solo se canjean con cuenta: sin sesión el código queda guardado
+    # y se aplica solo apenas el cliente ingresa o crea su cuenta.
+    if not request.user.is_authenticated:
+        return '', total_cop
     from apps.catalog.models import Cupon
     cupon = Cupon.objects.filter(code__iexact=code).first()
     if not cupon or cupon.estado != 'Activo':
