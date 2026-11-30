@@ -4,7 +4,7 @@
   <div style="background:#fff;border:1px solid #E6DED2;border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:12px">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
       <div style="font:italic 900 18px/1 'Archivo',sans-serif;text-transform:uppercase">1 · Plantilla</div>
-      <a href="{% url 'gsadmin:products_bulk_template' %}" style="height:36px;padding:0 14px;border:1px solid #011E4F;border-radius:4px;background:transparent;font-size:13px;font-weight:700;cursor:pointer;color:#011E4F;display:flex;align-items:center">Descargar plantilla Excel</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a href="{% url 'gsadmin:products_bulk_template' %}" style="height:36px;padding:0 14px;border:1px solid #011E4F;border-radius:4px;background:transparent;font-size:13px;font-weight:700;cursor:pointer;color:#011E4F;display:flex;align-items:center">Descargar plantilla Excel</a><a href="{% url 'gsadmin:products_bulk_export' %}" style="height:36px;padding:0 14px;border:0;border-radius:4px;background:#011E4F;font-size:13px;font-weight:700;cursor:pointer;color:#FCF8F3;display:flex;align-items:center">Exportar catálogo actual</a></div>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:6px">
       {% for c in columns %}<span style="font-size:12px;font-weight:700;padding:5px 8px;border-radius:4px;background:#F4EFE7">{{ c }}</span>{% endfor %}

@@ -41,6 +41,7 @@ class GangaJuegosAdminSite(admin.AdminSite):
             path('caratulas/export.csv', self.admin_view(covers_views.covers_export_csv), name='covers_export'),
             path('productos/carga-masiva/', self.admin_view(pb.products_bulk_view), name='products_bulk'),
             path('productos/carga-masiva/plantilla.csv', self.admin_view(pb.products_bulk_template), name='products_bulk_template'),
+            path('productos/carga-masiva/exportar.xlsx', self.admin_view(pb.products_bulk_export), name='products_bulk_export'),
             path('productos/carga-masiva/subir/', self.admin_view(pb.products_bulk_upload), name='products_bulk_upload'),
             path('productos/carga-masiva/importar/', self.admin_view(pb.products_bulk_import), name='products_bulk_import'),
             path('productos/carga-masiva/reiniciar/', self.admin_view(pb.products_bulk_reset), name='products_bulk_reset'),

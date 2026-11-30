@@ -67,7 +67,7 @@ def _sales_rank():
 def _ranked(games):
     """Más vendidos primero; a igual venta, el de mayor precio (primaria)."""
     rank = _sales_rank()
-    return sorted(games, key=lambda g: (-rank.get(g.pk, 0), -g.price_primary))
+    return sorted(games, key=lambda g: (-rank.get(g.pk, 0), -(g.price_primary or g.min_price or 0)))
 
 
 def _active_games():
@@ -277,7 +277,7 @@ def _catalog_ctx(request, force_deals=False):
              and (not only_deals or x.discount_percent > 0)
              and (not q or q in x.title.lower())]
     if sort == 'Menor precio':
-        items.sort(key=lambda s: s['sec_cop'])
+        items.sort(key=lambda s: s['low_cop'] or 10 ** 12)
     elif sort == 'Mayor descuento':
         items.sort(key=lambda s: -s['disc_pct'])
     shown = items[:CATALOG_PAGE * page]
@@ -293,7 +293,8 @@ def _catalog_ctx(request, force_deals=False):
         'result_count': len(items),
         'more_url': more_url,
         'catalog_page': CATALOG_PAGE,
-        'data_url': f"{reverse('store:catalog_data')}?cur={currency}&v={snapshot.version()}",
+        # "-c2": formato con precios por consola (cambia la URL para no usar JSON viejo de la caché)
+        'data_url': f"{reverse('store:catalog_data')}?cur={currency}&v={snapshot.version()}-c2",
         'catalog_title': 'Ofertas' if only_deals else 'Catálogo',
         'f_plat': plat, 'f_genre': genre, 'f_sort': sort, 'f_deals': only_deals, 'f_query': query,
         'plats': ['Todos', 'PS5', 'PS4'],
@@ -325,8 +326,11 @@ def catalog_data(request):
         rows = []
         for x in _catalog_order():
             s = shaped[x.pk]
+            # k: una entrada por consola [clave, etiqueta, primaria, secundaria, prim_ok, sec_ok, descuento]
             row = {'u': s['url'], 't': s['title'], 'p': s['plat'], 'g': x.genre.lower(),
-                   'a': s['prim'], 'b': s['sec'], 's': s['sec_cop'], 'dp': s['disc_pct']}
+                   'k': [[c['key'], c['label'], c['prim'], c['sec'], int(c['prim_ok']), int(c['sec_ok']), c['disc']]
+                         for c in s['cons']],
+                   'k0': s['cons0'], 's': s['low_cop'] or 10 ** 12, 'dp': s['disc_pct']}
             if s['has_cover']:
                 row['c'] = s['cover_url']
             else:
@@ -363,12 +367,40 @@ def detail(request, slug):
         related += [x for x in others if x not in related][:6 - len(related)]
     shaped = snapshot.shaped_games(currency)
 
+    # Consola elegida: ?consola=ps4|ps5 (los enlaces compartidos la conservan); PS5 por defecto.
+    console = juego.norm_console(request.GET.get('consola'))
+    opts = {}
+    for c in game['cons']:
+        savings = (money(c['prim_cop'] - c['sec_cop'], currency)
+                   if c['prim_ok'] and c['sec_ok'] and c['prim_cop'] > c['sec_cop'] else '')
+        opts[c['key']] = {
+            'label': c['label'], 'disc': c['disc'], 'savings': f'Ahorras {savings}' if savings else '',
+            'primaria': {'price': c['prim'], 'old': c['prim_old'], 'ok': c['prim_ok']},
+            'secundaria': {'price': c['sec'], 'old': c['sec_old'], 'ok': c['sec_ok']},
+        }
+    cur = opts[console]
+    acc0 = 'primaria' if cur['primaria']['ok'] or not cur['secundaria']['ok'] else 'secundaria'
+    accounts = [
+        {'id': 'primaria', 'name': 'Primaria', 'sum': 'Juegas desde tu propio usuario, con o sin internet.', 'tag': 'Más completa', 'tag_bg': '#FCC602'},
+        {'id': 'secundaria', 'name': 'Secundaria', 'sum': 'Juegas desde el usuario que te entregamos, siempre conectado.', 'tag': cur['savings'], 'tag_bg': '#FC8B01'},
+    ]
+    for a in accounts:
+        a.update(cur[a['id']])
+        a['on'] = a['id'] == acc0
+
     ctx = {
         'game': game,
-        'accounts': [
-            {'id': 'primaria', 'name': 'Primaria', 'price': game['prim'], 'sum': 'Juegas desde tu propio usuario, con o sin internet.', 'tag': 'Más completa', 'tag_bg': '#FCC602'},
-            {'id': 'secundaria', 'name': 'Secundaria', 'price': game['sec'], 'sum': 'Juegas desde el usuario que te entregamos, siempre conectado.', 'tag': f"Ahorras {game['savings']}", 'tag_bg': '#FC8B01'},
-        ],
+        'console': console,
+        'console_label': cur['label'],
+        'console_disc': cur['disc'],
+        'console_opts': opts,
+        'consoles': [{'key': c['key'], 'label': c['label'], 'on': c['key'] == console,
+                      'note': f"Cuenta para jugar en {c['label']}"}
+                     for c in game['cons']],
+        'acc0': acc0,
+        'sel_price': cur[acc0]['price'],
+        'sel_ok': cur[acc0]['ok'],
+        'accounts': accounts,
         'compare': C.COMPARE,
         'related': [shaped[x.pk] for x in related if x.pk in shaped],
     }
@@ -470,7 +502,7 @@ def combos(request):
         games = list(c.games.all())
         if not games:
             continue
-        sep = sum(g.price_primary for g in games)
+        sep = sum(g.price_primary or g.min_price or 0 for g in games)
         pct = round((1 - c.price_primary / sep) * 100) if sep else 0
         rows.append({
             'pk': c.pk, 'name': c.title,

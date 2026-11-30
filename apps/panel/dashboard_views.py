@@ -184,7 +184,13 @@ def tab_catalogo(request):
         qs = qs.filter(platform__contains=plat)
     rows = [{
         'pk': g.pk, 'title': g.title, 'plat': g.platform, 'genre': g.genre, 'cover_bg': cover_background(g),
-        'prim': money(g.price_primary, allow_free=False), 'sec': money(g.price_secondary, allow_free=False),
+        'prim': money(g.price_primary, allow_free=False) if g.price_primary else 'Agotada',
+        'sec': money(g.price_secondary, allow_free=False) if g.price_secondary else 'Agotada',
+        # línea PS4 (juegos PS4 y PS4/PS5)
+        'prim4': (money(g.option('ps4', 'primaria')[0], allow_free=False) if g.option('ps4', 'primaria')[0] else 'Agotada')
+        if g.has_console_choice else '',
+        'sec4': (money(g.option('ps4', 'secundaria')[0], allow_free=False) if g.option('ps4', 'secundaria')[0] else 'Agotada')
+        if g.has_console_choice else '',
         'old': money(g.old_price_primary, allow_free=False) if g.old_price_primary else '—',
         'active': g.active, 'featured': g.featured, 'edit_url': reverse('gsadmin:catalog_juego_change', args=[g.pk]),
     } for g in qs]
@@ -289,8 +295,8 @@ def tab_ofertas(request):
     offers = Juego.objects.filter(Q(old_price_primary__isnull=False) | Q(old_price_secondary__isnull=False)).select_related('cover').order_by('title')
     rows = [{
         'pk': g.pk, 'title': g.title, 'cover_bg': cover_background(g), 'pct': f'-{g.discount_percent}%',
-        'price': money(g.price_primary, allow_free=False),
-        'old': money(g.old_price_primary or g.price_primary, allow_free=False),
+        'price': money(g.price_primary, allow_free=False) if g.price_primary else 'Agotada',
+        'old': money(g.old_price_primary or g.price_primary, allow_free=False) if (g.old_price_primary or g.price_primary) else '—',
         'ends': fecha_es(g.oferta_termina) if g.oferta_termina else 'Sin fecha',
     } for g in offers]
     candidates = Juego.objects.filter(active=True, old_price_primary__isnull=True, old_price_secondary__isnull=True).order_by('title')
@@ -458,7 +464,7 @@ def tab_divisas(request):
     usd = divs.get('USD') or divs.get('USDEC')
     usd_cop = usd.tasa if usd else Decimal('4100')
     sample = Juego.objects.filter(active=True).order_by('-featured', 'title').first()
-    sample_cop = sample.price_primary if sample else 100000
+    sample_cop = (sample.price_primary or sample.min_price or 100000) if sample else 100000
 
     def fmt_rate(v):
         v = Decimal(v)

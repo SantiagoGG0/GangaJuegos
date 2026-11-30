@@ -26,10 +26,20 @@ def cart_add(request):
         acc = 'primaria'
     prim = acc == 'primaria'
 
+    cons = ''
     if item_type == 'juego':
         juego = get_object_or_404(Juego, pk=item_id, active=True)
         title = juego.title
-        price_cop = juego.price_primary if prim else juego.price_secondary
+        # consola elegida (solo juegos PS4 y PS4/PS5 tienen selector; PS5 por defecto)
+        if juego.has_console_choice:
+            cons = juego.norm_console(request.POST.get('cons'))
+        price_cop = juego.option(cons or 'ps5', acc)[0]
+        if not price_cop:
+            msg = f'{title}: esa opción está agotada.'
+            if request.headers.get('X-Requested-With') == 'fetch':
+                return JsonResponse({'error': msg}, status=409)
+            messages.error(request, msg)
+            return redirect(request.META.get('HTTP_REFERER', '/'))
     elif item_type == 'combo':
         combo = get_object_or_404(Combo, pk=item_id)
         title = combo.title
@@ -45,7 +55,7 @@ def cart_add(request):
     else:
         return redirect(request.META.get('HTTP_REFERER', '/'))
 
-    cart.add(item_type, item_id, acc=acc)
+    cart.add(item_type, item_id, acc=acc, cons=cons)
     from apps.catalog.models import SiteEvent
     SiteEvent.objects.create(kind='carrito')
 

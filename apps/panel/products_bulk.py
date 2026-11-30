@@ -18,7 +18,15 @@ Toda carátula importada se reduce a 600 px de ancho y se guarda en WebP.
 
 La importación se hace por tandas de pocos segundos (la página encadena las
 tandas sola) para que un archivo de miles de filas con carátulas por URL no
-supere el tiempo máximo de una petición."""
+supere el tiempo máximo de una petición.
+
+Precios por consola: las columnas 5 a 8 son los precios de PS5 y las 15 a 19
+los de PS4 (solo aplican a juegos PS4 y PS4/PS5; en juegos solo PS5 se
+ignoran). Un precio vacío deja esa opción "Agotada"; un "precio antes" vacío
+solo significa que no hay oferta. Una plantilla vieja, sin las columnas PS4,
+sigue sirviendo: los juegos que ya existen conservan sus precios PS4 y los
+nuevos PS4 o PS4/PS5 toman el precio PS5 también como precio PS4, con la
+secundaria PS4 agotada."""
 import csv
 import hashlib
 import io
@@ -58,7 +66,14 @@ TEMPLATE_COLUMNS = [
     ('notas', 'Notas internas'),
     ('caratula_url', 'URL de la carátula (opcional, alternativa a pegarla)'),
     ('caratula', 'Carátula (pega la imagen en la celda de abajo)'),
+    ('precio_secundaria_ps4', 'Precio cuenta secundaria PS4 (COP, vacío = agotada)'),
+    ('precio_primaria_ps4', 'Precio cuenta primaria PS4 (COP, vacío = agotada)'),
+    ('precio_anterior_secundaria_ps4', 'Precio antes — secundaria PS4 (COP, opcional)'),
+    ('precio_anterior_primaria_ps4', 'Precio antes — primaria PS4 (COP, opcional)'),
+    ('secundaria_ps4_disponible', 'Secundaria PS4 disponible (SI/NO, vacío = NO)'),
 ]
+PS4_KEYS = ('precio_secundaria_ps4', 'precio_primaria_ps4', 'precio_anterior_secundaria_ps4',
+            'precio_anterior_primaria_ps4', 'secundaria_ps4_disponible')
 COLUMNS = [label for _, label in TEMPLATE_COLUMNS]
 
 # Encabezado normalizado -> clave interna.
@@ -83,6 +98,13 @@ HEADER_ALIASES = {
     'url de la caratula': 'caratula_url', 'caratula url': 'caratula_url', 'url caratula': 'caratula_url',
     'url de caratula': 'caratula_url', 'url imagen': 'caratula_url', 'url de la imagen': 'caratula_url',
     'caratula': 'caratula', 'imagen': 'caratula', 'caratula imagen': 'caratula',
+    'precio cuenta secundaria ps4': 'precio_secundaria_ps4', 'precio secundaria ps4': 'precio_secundaria_ps4',
+    'precio cuenta primaria ps4': 'precio_primaria_ps4', 'precio primaria ps4': 'precio_primaria_ps4',
+    'precio antes secundaria ps4': 'precio_anterior_secundaria_ps4',
+    'precio anterior secundaria ps4': 'precio_anterior_secundaria_ps4',
+    'precio antes primaria ps4': 'precio_anterior_primaria_ps4',
+    'precio anterior primaria ps4': 'precio_anterior_primaria_ps4',
+    'secundaria ps4 disponible': 'secundaria_ps4_disponible',
 }
 
 PLATFORM_VALUES = [c[0] for c in PLATFORM_CHOICES]
@@ -364,42 +386,56 @@ def _read_rows(f):
 
 # ------------------------------------------------------------- validación
 
+def _offer(old, price):
+    """Un "precio antes" solo cuenta como oferta si es mayor al precio actual."""
+    return old if old and price and old > price else None
+
+
 def _validate(raw, present):
     title = _text(raw.get('titulo'))
     genre = _text(raw.get('genero'))
     plat_raw = _text(raw.get('plataforma'))
     plat = _norm_platform(plat_raw)
+    # Precio vacío (None) = opción agotada; False = valor que no es un precio.
     prim, sec = _price(raw.get('precio_primaria')), _price(raw.get('precio_secundaria'))
     old_p, old_s = _price(raw.get('precio_anterior_primaria')), _price(raw.get('precio_anterior_secundaria'))
+    prim4, sec4 = _price(raw.get('precio_primaria_ps4')), _price(raw.get('precio_secundaria_ps4'))
+    old_p4, old_s4 = _price(raw.get('precio_anterior_primaria_ps4')), _price(raw.get('precio_anterior_secundaria_ps4'))
+    sec4_ok = _yes_no(raw.get('secundaria_ps4_disponible'), False)
     active = _yes_no(raw.get('activo'), True)
     featured = _yes_no(raw.get('destacado'), False)
-    if not title:
-        err = 'Falta título'
-    elif not plat:
-        err = 'Falta plataforma' if not plat_raw else f'Plataforma no válida ({plat_raw})'
-    elif not genre:
-        err = 'Falta género'
-    elif not prim:
-        err = 'Falta precio primaria' if prim is None else 'Precio primaria no válido'
-    elif not sec:
-        err = 'Falta precio secundaria' if sec is None else 'Precio secundaria no válido'
-    elif old_p is False:
-        err = 'Precio antes primaria no válido'
-    elif old_s is False:
-        err = 'Precio antes secundaria no válido'
-    elif active == 'bad':
-        err = 'Activo debe ser SI o NO'
-    elif featured == 'bad':
-        err = 'Destacado debe ser SI o NO'
+    ps4_cols = [k for k in PS4_KEYS if k in present]
+    has_ps4 = bool(plat and 'PS4' in plat)
+    if has_ps4 and not ps4_cols:
+        sellable = [prim, sec]  # plantilla vieja: PS4 toma los precios de PS5
+    elif has_ps4:
+        sellable = [prim, sec, prim4, sec4 if sec4_ok is True else None]
     else:
-        err = ''
-    # Un "precio antes" que no es mayor al actual no es una oferta: se ignora.
-    old_p = old_p if old_p and prim and old_p > prim else None
-    old_s = old_s if old_s and sec and old_s > sec else None
-    return {
+        sellable = [prim, sec]
+    checks = [
+        (not title, 'Falta título'),
+        (not plat, 'Falta plataforma' if not plat_raw else f'Plataforma no válida ({plat_raw})'),
+        (not genre, 'Falta género'),
+        (prim is False, 'Precio primaria no válido'),
+        (sec is False, 'Precio secundaria no válido'),
+        (old_p is False, 'Precio antes primaria no válido'),
+        (old_s is False, 'Precio antes secundaria no válido'),
+        (has_ps4 and prim4 is False, 'Precio primaria PS4 no válido'),
+        (has_ps4 and sec4 is False, 'Precio secundaria PS4 no válido'),
+        (has_ps4 and old_p4 is False, 'Precio antes primaria PS4 no válido'),
+        (has_ps4 and old_s4 is False, 'Precio antes secundaria PS4 no válido'),
+        (has_ps4 and sec4_ok == 'bad', 'Secundaria PS4 disponible debe ser SI o NO'),
+        (active == 'bad', 'Activo debe ser SI o NO'),
+        (featured == 'bad', 'Destacado debe ser SI o NO'),
+        (not any(sellable), 'Sin precios: todas las opciones quedarían agotadas'),
+    ]
+    err = next((msg for bad, msg in checks if bad), '')
+    clean = lambda v: v or None  # noqa: E731 — False (inválido) o None (vacío) -> None
+    row = {
         'title': title[:TITLE_MAX], 'slug': _make_slug(raw.get('slug'), title) if title else '',
-        'plat': plat or plat_raw, 'genre': genre[:GENRE_MAX], 'prim': prim or None, 'sec': sec or None,
-        'old_p': old_p, 'old_s': old_s,
+        'plat': plat or plat_raw, 'genre': genre[:GENRE_MAX],
+        'prim': clean(prim), 'sec': clean(sec),
+        'old_p': _offer(clean(old_p), clean(prim)), 'old_s': _offer(clean(old_s), clean(sec)),
         'active': active if 'activo' in present and active != 'bad' else None,
         'featured': featured if 'destacado' in present and featured != 'bad' else None,
         'tagline': _text(raw.get('frase'))[:TAGLINE_MAX] if 'frase' in present else None,
@@ -407,7 +443,13 @@ def _validate(raw, present):
         'cover_url': _text(raw.get('caratula_url')) or (
             _text(raw.get('caratula')) if re.match(r'https?://', _text(raw.get('caratula'))) else ''),
         'cover_tmp': '', 'err': err,
+        # PS4: solo las columnas presentes en el archivo (las ausentes no se tocan)
+        'ps4_cols': ps4_cols,
+        'prim4': clean(prim4), 'sec4': clean(sec4),
+        'old_p4': _offer(clean(old_p4), clean(prim4)), 'old_s4': _offer(clean(old_s4), clean(sec4)),
+        'sec4_ok': sec4_ok is True,
     }
+    return row
 
 
 def _web_image(blob):
@@ -465,8 +507,8 @@ def products_bulk_view(request):
             'import_errors': data.get('import_errors', []),
             'n_images': sum(1 for r in rows if r.get('cover_tmp')),
             'n_urls': sum(1 for r in rows if r.get('cover_url') and not r.get('cover_tmp')),
-            'rows': [{**r, 'prim_f': money(r['prim'], allow_free=False) if r['prim'] else '—',
-                      'sec_f': money(r['sec'], allow_free=False) if r['sec'] else '—',
+            'rows': [{**r, 'prim_f': money(r['prim'], allow_free=False) if r['prim'] else 'Agotada',
+                      'sec_f': money(r['sec'], allow_free=False) if r['sec'] else 'Agotada',
                       'genre': r['genre'] or '—',
                       'cover': 'Imagen' if r.get('cover_tmp') else ('URL' if r.get('cover_url') else '—')}
                      for r in rows],
@@ -476,44 +518,142 @@ def products_bulk_view(request):
     return render(request, 'panel/carga.html', ctx)
 
 
-def products_bulk_template(request):
+INSTRUCTIONS = [
+    ('Título *', 'Obligatorio.'),
+    ('Slug', 'Opcional. Si queda vacío se genera del título. Si ya existe un producto con ese slug, '
+             'se actualiza en vez de duplicarse.'),
+    ('Plataforma *', 'Elige de la lista: PS4, PS5 o PS4/PS5. Los juegos PS4 y PS4/PS5 llevan selector de consola '
+                     'en la tienda (los de PS4 también se juegan en PS5); los solo PS5, no. Por defecto se muestra PS5.'),
+    ('Género *', 'Obligatorio (p. ej. Acción, Aventura, Deportes, RPG).'),
+    ('Precio cuenta secundaria (COP) *', 'Precio de la secundaria en PS5. Número sin puntos ni símbolos (ej. 94900). '
+                                         'Vacío = esa opción queda "Agotada".'),
+    ('Precio cuenta primaria (COP) *', 'Precio de la primaria en PS5. Vacío = "Agotada".'),
+    ('Precio antes — secundaria (COP, opcional)', 'Precio tachado (oferta) de la secundaria PS5. Vacío = sin oferta '
+                                                  '(nunca agotada). Solo cuenta si es mayor al precio.'),
+    ('Precio antes — primaria (COP, opcional)', 'Precio tachado (oferta) de la primaria PS5. Vacío = sin oferta.'),
+    ('Activo (SI/NO) *', 'SI = se ve en la tienda. Vacío = SI.'),
+    ('Destacado (SI/NO) *', 'SI = sale en el carrusel y en "Destacados" del inicio. Vacío = NO.'),
+    ('Frase destacada', 'Solo si es destacado: frase corta para el carrusel.'),
+    ('Notas internas', 'Solo para el equipo; no se muestran en la tienda.'),
+    ('URL de la carátula', 'Opcional, alternativa a pegar la imagen: enlace directo a la imagen (https://…).'),
+    ('Carátula', 'Pega la imagen dentro de la celda de la fila (o en la celda de abajo del encabezado).'),
+    ('Precio cuenta secundaria PS4 (COP, vacío = agotada)', 'Precio de la secundaria en PS4. Solo juegos PS4 y PS4/PS5 '
+                                                            '(en juegos solo PS5 se ignora). Vacío = "Agotada".'),
+    ('Precio cuenta primaria PS4 (COP, vacío = agotada)', 'Precio de la primaria en PS4. Vacío = "Agotada".'),
+    ('Precio antes — secundaria PS4 (COP, opcional)', 'Precio tachado (oferta) de la secundaria PS4. Vacío = sin oferta.'),
+    ('Precio antes — primaria PS4 (COP, opcional)', 'Precio tachado (oferta) de la primaria PS4. Vacío = sin oferta.'),
+    ('Secundaria PS4 disponible (SI/NO, vacío = NO)', 'SI = la secundaria PS4 se vende (si tiene precio). '
+                                                      'NO o vacío = se muestra "Agotada" aunque tenga precio.'),
+]
+GENERAL_NOTES = [
+    ('Columnas 5 a 8', 'Son los precios de PS5. Aplican a todos los juegos.'),
+    ('Columnas 15 a 19', 'Son los precios de PS4. Solo aplican a juegos PS4 y PS4/PS5; en juegos solo PS5 se ignoran.'),
+    ('Precio vacío', 'Deja esa opción "Agotada" (no se puede agregar al carrito). Un "precio antes" vacío solo '
+                     'significa que no hay oferta, nunca agotado.'),
+    ('Otras monedas', 'Se calculan solas a partir del precio en COP de la consola elegida.'),
+    ('Plantilla vieja', 'Un archivo sin las columnas PS4 sigue subiendo: los juegos que ya existen conservan sus precios '
+                        'PS4 y los nuevos PS4 o PS4/PS5 toman el precio PS5 también como precio PS4, con la secundaria '
+                        'PS4 agotada.'),
+]
+EXAMPLE_ROWS = [
+    ['Grand Theft Auto V', '', 'PS4/PS5', 'Acción', 59900, 89900, 79900, 119900, 'SI', 'NO', '', '',
+     'https://ejemplo.com/gta-v.jpg', None, 49900, 74900, None, None, 'NO'],
+    ['The Last of Us Remastered', '', 'PS4', 'Aventura', 39900, 59900, None, None, 'SI', 'NO', '', '',
+     'https://ejemplo.com/tlou.jpg', None, 34900, 54900, None, None, 'SI'],
+    ['Hogwarts Legacy', '', 'PS5', 'Aventura', 94900, 149900, None, None, 'SI', 'SI', 'Vive la magia en PS5', '',
+     'https://ejemplo.com/hogwarts.jpg', None, None, None, None, None, None],
+]
+
+
+def _workbook(rows):
+    """Libro con la hoja "Productos" (19 columnas de la plantilla) y la hoja "Instrucciones"."""
     import openpyxl
     from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
 
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = 'Productos'
     ws.append(COLUMNS)
-    ws.append(['Hogwarts Legacy', '', 'PS5', 'Aventura', 94900, 149900, None, None, 'SI', 'NO', '', '',
-               'https://ejemplo.com/caratula.jpg', None])
-    head_fill, head_font = PatternFill('solid', fgColor='6F2DA8'), Font(bold=True, color='FFFFFF')
-    for cell in ws[1]:
-        cell.fill, cell.font = head_fill, head_font
+    for row in rows:
+        ws.append(row)
+    head_font = Font(bold=True, color='FFFFFF')
+    ps5_fill, ps4_fill, base_fill = (PatternFill('solid', fgColor=c) for c in ('C93000', '1A4A9E', '6F2DA8'))
+    for i, cell in enumerate(ws[1], start=1):
+        cell.fill = ps5_fill if 5 <= i <= 8 else (ps4_fill if i >= 15 else base_fill)
+        cell.font = head_font
         cell.alignment = Alignment(wrap_text=True, vertical='center')
-    for i in range(1, len(COLUMNS) + 1):
-        ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = 26
-    ws.row_dimensions[1].height = 42
-    ws.freeze_panes = 'A2'
+        ws.column_dimensions[get_column_letter(i)].width = 26
+    ws.row_dimensions[1].height = 48
+    ws.freeze_panes = 'B2'
+    last = max(ws.max_row, 2000)
+    lists = [('"PS4,PS5,PS4/PS5"', 'C'), ('"SI,NO"', 'I'), ('"SI,NO"', 'J'), ('"SI,NO"', 'S')]
+    for formula, col in lists:
+        dv = DataValidation(type='list', formula1=formula, allow_blank=True)
+        dv.add(f'{col}2:{col}{last}')
+        ws.add_data_validation(dv)
+
     info = wb.create_sheet('Instrucciones')
     info.append(['Columna', 'Qué poner'])
-    for line in [
-        ('Título *', 'Obligatorio.'),
-        ('Slug', 'Opcional. Si queda vacío se genera del título. Si ya existe un juego con ese slug, se actualiza.'),
-        ('Plataforma *', 'PS4, PS5 o PS4/PS5.'),
-        ('Género *', 'Obligatorio (p. ej. Acción/Aventura, Deportes, RPG).'),
-        ('Precios (COP) *', 'Números sin puntos ni símbolos (ej. 94900). Los "Precio antes" son opcionales.'),
-        ('Activo / Destacado', 'SI o NO. Vacío = Activo SI, Destacado NO.'),
-        ('Carátula', 'Pega la imagen en la celda de la fila, o pon su URL en la columna "URL de la carátula".'),
-    ]:
+    for n, (col, text) in enumerate(INSTRUCTIONS, start=1):
+        info.append([f'{n}. {col}', text])
+    info.append([])
+    info.append(['Reglas', ''])
+    for line in GENERAL_NOTES:
         info.append(list(line))
-    info.column_dimensions['A'].width = 24
-    info.column_dimensions['B'].width = 100
+    for cell in info[1]:
+        cell.font = Font(bold=True)
+    info.cell(row=len(INSTRUCTIONS) + 3, column=1).font = Font(bold=True)
+    info.column_dimensions['A'].width = 52
+    info.column_dimensions['B'].width = 110
+    for row in info.iter_rows(min_row=2):
+        for cell in row:
+            cell.alignment = Alignment(wrap_text=True, vertical='top')
     buf = io.BytesIO()
     wb.save(buf)
-    response = HttpResponse(
-        buf.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = 'attachment; filename="plantilla-productos-gangajuegos.xlsx"'
+    return buf.getvalue()
+
+
+def _xlsx_response(content, filename):
+    response = HttpResponse(content, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
     return response
+
+
+def products_bulk_template(request):
+    return _xlsx_response(_workbook(EXAMPLE_ROWS), 'plantilla-productos-gangajuegos.xlsx')
+
+
+def _yn(value):
+    return 'SI' if value else 'NO'
+
+
+def export_rows(base_url=''):
+    """Todo el catálogo en el formato de la plantilla (sirve para editar y volver a subir)."""
+    from apps.catalog.presentation import cover_url
+    rows = []
+    for g in Juego.objects.select_related('cover').order_by('title'):
+        url = cover_url(g)
+        ps4 = 'PS4' in g.platform
+        rows.append([
+            g.title, g.slug, g.platform, g.genre,
+            g.price_secondary, g.price_primary, g.old_price_secondary, g.old_price_primary,
+            _yn(g.active), _yn(g.featured), g.tagline, g.notas,
+            (base_url + url if url.startswith('/') else url) or None, None,
+            g.price_secondary_ps4 if ps4 else None, g.price_primary_ps4 if ps4 else None,
+            g.old_price_secondary_ps4 if ps4 else None, g.old_price_primary_ps4 if ps4 else None,
+            _yn(g.secondary_ps4_available) if ps4 else None,
+        ])
+    return rows
+
+
+def products_bulk_export(request):
+    from django.conf import settings
+    from django.utils import timezone
+    base = getattr(settings, 'SITE_BASE_URL', '') or request.build_absolute_uri('/').rstrip('/')
+    name = f'catalogo-gangajuegos-{timezone.localdate():%Y-%m-%d}.xlsx'
+    return _xlsx_response(_workbook(export_rows(base)), name)
 
 
 @require_POST
@@ -590,28 +730,43 @@ def _cover_for(r):
     return None, None
 
 
+PS4_FIELD = {
+    'precio_primaria_ps4': ('price_primary_ps4', 'prim4'),
+    'precio_secundaria_ps4': ('price_secondary_ps4', 'sec4'),
+    'precio_anterior_primaria_ps4': ('old_price_primary_ps4', 'old_p4'),
+    'precio_anterior_secundaria_ps4': ('old_price_secondary_ps4', 'old_s4'),
+    'secundaria_ps4_disponible': ('secondary_ps4_available', 'sec4_ok'),
+}
+
+
 def _save_row(r):
-    old_p, old_s = r['old_p'], r['old_s']
-    # Si solo viene uno de los "precio antes", el otro se deriva en proporción.
-    if old_p and not old_s:
-        old_s = round(old_p * r['sec'] / r['prim'] / 100) * 100 or None
-        old_s = old_s if old_s and old_s > r['sec'] else None
-    elif old_s and not old_p:
-        old_p = round(old_s * r['prim'] / r['sec'] / 100) * 100 or None
-        old_p = old_p if old_p and old_p > r['prim'] else None
     fields = {
         'title': r['title'], 'platform': r['plat'], 'genre': r['genre'],
         'price_primary': r['prim'], 'price_secondary': r['sec'],
-        'old_price_primary': old_p, 'old_price_secondary': old_s,
+        'old_price_primary': r['old_p'], 'old_price_secondary': r['old_s'],
     }
     for key, field in (('active', 'active'), ('featured', 'featured'), ('tagline', 'tagline'), ('notas', 'notas')):
         if r.get(key) is not None:
             fields[field] = r[key]
-    juego, created = Juego.objects.get_or_create(slug=r['slug'], defaults={'active': True, **fields})
-    if not created:
-        for k, v in fields.items():
-            setattr(juego, k, v)
-        juego.save()
+    juego = Juego.objects.filter(slug=r['slug']).first()
+    created = juego is None
+    if created:
+        juego = Juego(slug=r['slug'], active=True)
+    for k, v in fields.items():
+        setattr(juego, k, v)
+    if 'PS4' in r['plat']:
+        cols = r.get('ps4_cols') or []
+        if cols:
+            # plantilla nueva: cada columna PS4 presente manda (vacío = agotada / sin oferta)
+            for col in cols:
+                field, key = PS4_FIELD[col]
+                setattr(juego, field, r[key])
+        elif created or (juego.price_primary_ps4 is None and juego.price_secondary_ps4 is None):
+            # plantilla vieja: PS4 toma el precio de PS5, con la secundaria PS4 agotada
+            juego.price_primary_ps4, juego.price_secondary_ps4 = r['prim'], r['sec']
+            juego.old_price_primary_ps4, juego.old_price_secondary_ps4 = r['old_p'], r['old_s']
+            juego.secondary_ps4_available = False
+    juego.save()
     return juego
 
 

@@ -442,3 +442,155 @@ class SalePanelTests(TestCase):
         resp = self.client.post(self.url, {'sale_active': '1', 'sale_ends_at': ''})
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, 'Pon la fecha')
+
+
+def _xlsx_cols(columns, rows):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = 'Productos'
+    ws.append(columns)
+    for r in rows:
+        ws.append(r)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return SimpleUploadedFile('productos.xlsx', buf.getvalue())
+
+
+@override_settings(STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class BulkConsolePricesTests(TestCase):
+    """Plantilla de 19 columnas: precios PS5 (5-8) y PS4 (15-19)."""
+
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_superuser('a@a.co', 'x', nombre='Admin'))
+
+    def _load(self, f):
+        self.client.post(reverse('gsadmin:products_bulk_reset'))
+        self.client.post(reverse('gsadmin:products_bulk_upload'), {'file': f})
+        rows = self.client.session[pb.SESSION_KEY]['rows']
+        for _ in range(50):
+            self.client.post(reverse('gsadmin:products_bulk_import'))
+            if self.client.session[pb.SESSION_KEY].get('done'):
+                break
+        return rows
+
+    def test_template_has_19_columns_in_order(self):
+        self.assertEqual(len(pb.COLUMNS), 19)
+        self.assertEqual(pb.COLUMNS[0], 'Título *')
+        self.assertEqual(pb.COLUMNS[13], 'Carátula (pega la imagen en la celda de abajo)')
+        self.assertEqual(pb.COLUMNS[14:], [
+            'Precio cuenta secundaria PS4 (COP, vacío = agotada)',
+            'Precio cuenta primaria PS4 (COP, vacío = agotada)',
+            'Precio antes — secundaria PS4 (COP, opcional)',
+            'Precio antes — primaria PS4 (COP, opcional)',
+            'Secundaria PS4 disponible (SI/NO, vacío = NO)',
+        ])
+        resp = self.client.get(reverse('gsadmin:products_bulk_template'))
+        wb = openpyxl.load_workbook(io.BytesIO(resp.content))
+        self.assertEqual(wb.sheetnames, ['Productos', 'Instrucciones'])
+        ws = wb['Productos']
+        self.assertEqual([c.value for c in ws[1]], pb.COLUMNS)
+        self.assertEqual([ws.cell(row=r, column=3).value for r in (2, 3, 4)], ['PS4/PS5', 'PS4', 'PS5'])
+
+    def test_template_examples_import(self):
+        resp = self.client.get(reverse('gsadmin:products_bulk_template'))
+        rows = self._load(SimpleUploadedFile('plantilla.xlsx', resp.content))
+        self.assertEqual([r['err'] for r in rows], ['', '', ''])
+        gta = Juego.objects.get(slug='grand-theft-auto-v')
+        self.assertEqual(gta.option('ps5', 'primaria'), (89900, 119900))
+        self.assertEqual(gta.option('ps4', 'primaria'), (74900, None))
+        self.assertEqual(gta.option('ps4', 'secundaria'), (None, None))  # disponible = NO
+        tlou = Juego.objects.get(slug='the-last-of-us-remastered')
+        self.assertEqual(tlou.option('ps4', 'secundaria'), (34900, None))
+
+    def test_empty_price_is_sold_out_and_empty_old_price_is_no_offer(self):
+        row = ['Juego X', '', 'PS4/PS5', 'Acción', '', 80000, None, None, 'SI', 'NO', '', '', '', None,
+               30000, '', None, 90000, 'SI']
+        rows = self._load(_xlsx_cols(pb.COLUMNS, [row]))
+        self.assertEqual(rows[0]['err'], '')
+        j = Juego.objects.get()
+        self.assertIsNone(j.price_secondary)            # secundaria PS5 agotada
+        self.assertIsNone(j.old_price_primary)          # sin oferta, pero disponible
+        self.assertEqual(j.option('ps5', 'primaria'), (80000, None))
+        self.assertEqual(j.option('ps4', 'primaria'), (None, None))  # vacío = agotada
+        self.assertEqual(j.option('ps4', 'secundaria'), (30000, None))
+
+    def test_row_without_any_price_is_an_error(self):
+        row = ['Juego X', '', 'PS5', 'Acción', '', '', None, None, 'SI', 'NO', '', '', '', None]
+        rows = self._load(_xlsx_cols(pb.COLUMNS, [row]))
+        self.assertIn('Sin precios', rows[0]['err'])
+
+    def test_ps4_columns_are_ignored_for_ps5_only_games(self):
+        row = ['Solo PS5', '', 'PS5', 'Acción', 50000, 90000, None, None, 'SI', 'NO', '', '', '', None,
+               'abc', 1, None, None, 'tal vez']
+        rows = self._load(_xlsx_cols(pb.COLUMNS, [row]))
+        self.assertEqual(rows[0]['err'], '')
+        j = Juego.objects.get()
+        self.assertEqual(j.consoles, ('ps5',))
+        self.assertIsNone(j.price_primary_ps4)
+
+    def test_old_template_keeps_existing_ps4_and_copies_for_new_games(self):
+        old_cols = pb.COLUMNS[:14]
+        Juego.objects.create(title='Existente', slug='existente', platform='PS4/PS5', genre='Acción',
+                             price_primary=100, price_secondary=50, price_primary_ps4=70, price_secondary_ps4=40,
+                             secondary_ps4_available=True)
+        rows = self._load(_xlsx_cols(old_cols, [
+            ['Existente', '', 'PS4/PS5', 'Acción', 60000, 110000, None, None, 'SI', 'NO', '', '', '', None],
+            ['Nuevo PS4', '', 'PS4', 'Acción', 30000, 50000, 40000, None, 'SI', 'NO', '', '', '', None],
+        ]))
+        self.assertEqual([r['err'] for r in rows], ['', ''])
+        e = Juego.objects.get(slug='existente')
+        self.assertEqual((e.price_primary, e.price_primary_ps4, e.price_secondary_ps4, e.secondary_ps4_available),
+                         (110000, 70, 40, True))
+        n = Juego.objects.get(slug='nuevo-ps4')
+        self.assertEqual((n.price_primary_ps4, n.price_secondary_ps4, n.old_price_secondary_ps4), (50000, 30000, 40000))
+        self.assertFalse(n.secondary_ps4_available)
+        self.assertEqual(Juego.objects.count(), 2)  # actualiza por slug, no duplica
+
+    def test_export_roundtrip(self):
+        Juego.objects.create(title='GTA V', slug='gta-v', platform='PS4/PS5', genre='Acción',
+                             price_primary=89900, price_secondary=59900, old_price_primary=119900,
+                             price_primary_ps4=74900, price_secondary_ps4=49900, secondary_ps4_available=False)
+        Juego.objects.create(title='Solo 5', slug='solo-5', platform='PS5', genre='RPG', price_primary=1000, price_secondary=None)
+        resp = self.client.get(reverse('gsadmin:products_bulk_export'))
+        self.assertEqual(resp.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(resp.content))
+        ws = wb['Productos']
+        self.assertEqual([c.value for c in ws[1]], pb.COLUMNS)
+        gta = [c.value for c in ws[2]]
+        self.assertEqual(gta[:9], ['GTA V', 'gta-v', 'PS4/PS5', 'Acción', 59900, 89900, None, 119900, 'SI'])
+        self.assertEqual(gta[14:], [49900, 74900, None, None, 'NO'])
+        solo = [c.value for c in ws[3]]
+        self.assertEqual((solo[4], solo[5], solo[14:]), (None, 1000, [None] * 5))
+        # volver a subir la exportación no cambia nada
+        rows = self._load(SimpleUploadedFile('export.xlsx', resp.content))
+        self.assertEqual([r['err'] for r in rows], ['', ''])
+        g = Juego.objects.get(slug='gta-v')
+        self.assertEqual((g.price_primary_ps4, g.price_secondary_ps4, g.secondary_ps4_available, g.old_price_primary),
+                         (74900, 49900, False, 119900))
+        self.assertEqual(Juego.objects.count(), 2)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class AdminConsolePricesTests(TestCase):
+    def test_change_form_edits_ps4_prices(self):
+        self.client.force_login(get_user_model().objects.create_superuser('a@a.co', 'x', nombre='Admin'))
+        j = Juego.objects.create(title='GTA V', slug='gta-v', platform='PS4/PS5', genre='Acción',
+                                 price_primary=89900, price_secondary=59900)
+        url = reverse('gsadmin:catalog_juego_change', args=[j.pk])
+        page = self.client.get(url)
+        self.assertContains(page, 'name="price_primary_ps4"')
+        self.assertContains(page, 'name="secondary_ps4_available"')
+        data = {'title': 'GTA V', 'slug': 'gta-v', 'platform': 'PS4/PS5', 'genre': 'Acción',
+                'price_primary': 89900, 'price_secondary': 59900, 'price_primary_ps4': 70000,
+                'price_secondary_ps4': 45000, 'secondary_ps4_available': 'on', 'active': 'on',
+                'cover-TOTAL_FORMS': 0, 'cover-INITIAL_FORMS': 0, 'cover-MIN_NUM_FORMS': 0, 'cover-MAX_NUM_FORMS': 1}
+        resp = self.client.post(url, data)
+        self.assertEqual(resp.status_code, 302)
+        j.refresh_from_db()
+        self.assertEqual(j.option('ps4', 'secundaria'), (45000, None))

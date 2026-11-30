@@ -64,7 +64,7 @@ class CatalogPerformanceTests(TestCase):
         self.assertIn('max-age', resp['Cache-Control'])
         rows = json.loads(resp.content)
         self.assertEqual(len(rows), 120)
-        self.assertEqual(set(rows[0]) >= {'u', 't', 'p', 'g', 'a', 'b', 's', 'dp'}, True)
+        self.assertEqual(set(rows[0]) >= {'u', 't', 'p', 'g', 'k', 'k0', 's', 'dp'}, True)
 
     def test_cache_is_invalidated_when_a_game_changes(self):
         self.client.get(reverse('store:catalog'))
@@ -361,3 +361,111 @@ class SaleCampaignTests(TestCase):
         self.assertIsNone(resp.context['sale'])
         self.assertNotContains(resp, 'gj-sale')
         self.assertContains(resp, 'Ofertas de la semana')
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False)
+class ConsoleSelectorTests(TestCase):
+    """Selector de consola: PS4 y PS4/PS5 lo llevan; solo PS5, no."""
+
+    def setUp(self):
+        self.dual = Juego.objects.create(
+            title='GTA V', slug='gta-v', platform='PS4/PS5', genre='Acción',
+            price_primary=89900, price_secondary=59900, old_price_primary=119900,
+            price_primary_ps4=74900, price_secondary_ps4=49900, secondary_ps4_available=False)
+        self.ps4 = Juego.objects.create(
+            title='TLOU', slug='tlou', platform='PS4', genre='Aventura',
+            price_primary=59900, price_secondary=39900, price_primary_ps4=54900, price_secondary_ps4=34900,
+            secondary_ps4_available=True)
+        self.ps5 = Juego.objects.create(title='Solo5', slug='solo5', platform='PS5', genre='RPG',
+                                        price_primary=150000, price_secondary=95000, price_primary_ps4=1)
+
+    def test_model_options(self):
+        self.assertEqual(self.dual.consoles, ('ps5', 'ps4'))
+        self.assertEqual(self.ps4.consoles, ('ps5', 'ps4'))
+        self.assertEqual(self.ps5.consoles, ('ps5',))
+        self.assertEqual(self.dual.option('ps4', 'secundaria'), (None, None))  # agotada por defecto
+        self.assertEqual(self.ps4.option('ps4', 'secundaria'), (34900, None))
+        self.assertEqual(self.ps5.option('ps4', 'primaria'), (150000, None))  # PS4 se ignora en solo PS5
+        self.assertEqual(self.dual.default_console, 'ps5')
+        self.assertEqual(self.dual.discount_percent, 25)
+
+    def test_card_has_selector_only_for_ps4_games(self):
+        resp = self.client.get(reverse('store:catalog'))
+        html = resp.content.decode()
+        self.assertIn('data-cons-card="/juego/gta-v/"', html)
+        self.assertIn('data-cons-card="/juego/tlou/"', html)
+        self.assertNotIn('data-cons-card="/juego/solo5/"', html)
+        self.assertIn('Agotada', html)  # secundaria PS4 de GTA V
+
+    def test_catalog_json_has_prices_per_console(self):
+        rows = json.loads(self.client.get(reverse('store:catalog_data'), {'cur': 'COP'}).content)
+        gta = next(r for r in rows if r['u'] == '/juego/gta-v/')
+        self.assertEqual([c[0] for c in gta['k']], ['ps5', 'ps4'])
+        self.assertEqual(gta['k'][1][3], 'Agotada')
+        self.assertEqual(gta['k'][1][5], 0)
+        solo = next(r for r in rows if r['u'] == '/juego/solo5/')
+        self.assertEqual(len(solo['k']), 1)
+
+    def test_detail_default_ps5_and_shared_link_keeps_ps4(self):
+        resp = self.client.get(reverse('store:detail', args=['gta-v']))
+        self.assertEqual(resp.context['console'], 'ps5')
+        self.assertContains(resp, '1 · Elige tu consola')
+        self.assertContains(resp, '$ 89.900')
+        resp = self.client.get(reverse('store:detail', args=['gta-v']) + '?consola=ps4')
+        self.assertEqual(resp.context['console'], 'ps4')
+        self.assertEqual(resp.context['sel_price'], '$ 74.900')
+        sec = next(a for a in resp.context['accounts'] if a['id'] == 'secundaria')
+        self.assertEqual((sec['price'], sec['ok']), ('Agotada', False))
+        solo = self.client.get(reverse('store:detail', args=['solo5']) + '?consola=ps4')
+        self.assertEqual(solo.context['console'], 'ps5')
+        self.assertNotContains(solo, 'Elige tu consola')
+
+    def test_other_currencies_use_the_chosen_console_price(self):
+        from apps.catalog.models import Divisa
+        Divisa.objects.update_or_create(codigo='USD', defaults={'pais': 'Estados Unidos', 'tasa': 4000})
+        s = self.client.session
+        s['currency'] = 'USD'
+        s.save()
+        resp = self.client.get(reverse('store:detail', args=['gta-v']) + '?consola=ps4')
+        self.assertEqual(resp.context['sel_price'], 'US$ 18,73')  # 74.900 / 4.000
+
+    def test_cart_whatsapp_and_sold_out(self):
+        add = reverse('orders:cart_add')
+        r = self.client.post(add, {'type': 'juego', 'id': self.dual.pk, 'acc': 'secundaria', 'cons': 'ps4'},
+                             HTTP_X_REQUESTED_WITH='fetch')
+        self.assertEqual(r.status_code, 409)  # secundaria PS4 agotada
+        self.client.post(add, {'type': 'juego', 'id': self.dual.pk, 'acc': 'primaria', 'cons': 'ps4'})
+        self.client.post(add, {'type': 'juego', 'id': self.dual.pk, 'acc': 'primaria'})  # sin consola = PS5
+        self.client.post(add, {'type': 'juego', 'id': self.ps5.pk, 'acc': 'primaria', 'cons': 'ps4'})
+        cart = self.client.get(reverse('store:cart'))
+        subs = [i['sub'] for i in cart.context['items']]
+        self.assertEqual(subs, ['PS4 · Cuenta primaria', 'PS5 · Cuenta primaria', 'PS5 · Cuenta primaria'])
+        self.assertEqual([i['price'] for i in cart.context['items']], ['$ 74.900', '$ 89.900', '$ 150.000'])
+        self.assertEqual(cart.context['items'][0]['url'], '/juego/gta-v/?consola=ps4')
+        from urllib.parse import unquote
+        wa = unquote(next(m['action'] for m in cart.context['methods'] if m['id'] == 'wa'))
+        self.assertIn('GTA V (PS4 · Cuenta primaria)', wa)
+
+    def test_order_item_title_includes_console(self):
+        from apps.orders.payments import cart_lines
+        lines = cart_lines([{'type': 'juego', 'id': self.dual.pk, 'qty': 1, 'acc': 'primaria', 'cons': 'ps4'}])
+        self.assertEqual(lines[0]['order_title'], 'GTA V (PS4)')
+        self.assertEqual(lines[0]['precio_cop'], 74900)
+
+    def test_platform_filter_still_works(self):
+        rows = json.loads(self.client.get(reverse('store:catalog_data'), {'cur': 'COP'}).content)
+        self.assertEqual(sorted(r['t'] for r in rows if 'PS4' in r['p']), ['GTA V', 'TLOU'])
+        resp = self.client.get(reverse('store:catalog'), {'platform': 'PS5'})
+        self.assertEqual(resp.context['result_count'], 2)
+
+    def test_migration_copies_ps5_prices_to_ps4(self):
+        import importlib
+        from django.apps import apps as django_apps
+        mig = importlib.import_module('apps.catalog.migrations.0022_precios_por_consola')
+        j = Juego.objects.create(title='Viejo', slug='viejo', platform='PS4/PS5', genre='A',
+                                 price_primary=100, price_secondary=50, old_price_primary=120)
+        mig.copy_ps5_to_ps4(django_apps, None)
+        j.refresh_from_db()
+        self.assertEqual((j.price_primary_ps4, j.price_secondary_ps4, j.old_price_primary_ps4), (100, 50, 120))
+        self.assertFalse(j.secondary_ps4_available)
+        self.assertEqual((j.price_primary, j.price_secondary), (100, 50))

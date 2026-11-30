@@ -15,29 +15,38 @@ def _round100(value):
     return int(round(value / 100.0)) * 100
 
 
+# (precio, precio antes) de cada opción: PS5 y PS4 (las de PS4 solo cuentan en juegos PS4 y PS4/PS5)
+PRICE_PAIRS = [
+    ('price_primary', 'old_price_primary'), ('price_secondary', 'old_price_secondary'),
+    ('price_primary_ps4', 'old_price_primary_ps4'), ('price_secondary_ps4', 'old_price_secondary_ps4'),
+]
+OFFER_FIELDS = [f for pair in PRICE_PAIRS for f in pair] + ['oferta_termina']
+
+
 def apply_offer(juego, pct, ends=None):
-    """Aplica un descuento de `pct`% sobre el precio base (si el juego ya
-    estaba en oferta, sobre su precio anterior, no se apila)."""
+    """Aplica un descuento de `pct`% sobre el precio base de cada opción con
+    precio (si ya estaba en oferta, sobre su precio anterior, no se apila).
+    Las opciones agotadas (sin precio) no se tocan."""
     pct = max(1, min(int(pct), 95))
-    base_p = juego.old_price_primary or juego.price_primary
-    base_s = juego.old_price_secondary or juego.price_secondary
-    juego.old_price_primary = base_p
-    juego.old_price_secondary = base_s
-    juego.price_primary = _round100(base_p * (1 - pct / 100))
-    juego.price_secondary = _round100(base_s * (1 - pct / 100))
+    for price_f, old_f in PRICE_PAIRS:
+        price = getattr(juego, price_f)
+        if not price:
+            continue
+        base = getattr(juego, old_f) or price
+        setattr(juego, old_f, base)
+        setattr(juego, price_f, _round100(base * (1 - pct / 100)))
     juego.oferta_termina = ends
-    juego.save(update_fields=['old_price_primary', 'old_price_secondary', 'price_primary', 'price_secondary', 'oferta_termina'])
+    juego.save(update_fields=OFFER_FIELDS)
 
 
 def remove_offer(juego):
-    if juego.old_price_primary:
-        juego.price_primary = juego.old_price_primary
-    if juego.old_price_secondary:
-        juego.price_secondary = juego.old_price_secondary
-    juego.old_price_primary = None
-    juego.old_price_secondary = None
+    for price_f, old_f in PRICE_PAIRS:
+        old = getattr(juego, old_f)
+        if old and getattr(juego, price_f):
+            setattr(juego, price_f, old)
+        setattr(juego, old_f, None)
     juego.oferta_termina = None
-    juego.save(update_fields=['old_price_primary', 'old_price_secondary', 'price_primary', 'price_secondary', 'oferta_termina'])
+    juego.save(update_fields=OFFER_FIELDS)
 
 
 _LAST_CHECK = {'at': 0.0}

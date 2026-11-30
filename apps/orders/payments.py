@@ -16,7 +16,7 @@ import requests
 from django.conf import settings
 from django.urls import reverse
 
-from apps.catalog.models import Combo, Juego, PlusPlan, SiteSettings
+from apps.catalog.models import CONSOLE_LABELS, Combo, Juego, PlusPlan, SiteSettings
 from apps.catalog.pricing import get_rate
 
 from .cart import Cart
@@ -43,12 +43,18 @@ def cart_lines(cart_items):
             juego = Juego.objects.filter(pk=pk, active=True).select_related('cover').first()
             if not juego:
                 continue
+            cons = juego.norm_console(entry.get('cons')) if juego.has_console_choice else ''
+            precio = juego.option(cons or 'ps5', acc)[0]
+            if not precio:  # la opción se agotó después de agregarla: se quita del carrito
+                continue
+            label = CONSOLE_LABELS[cons] if cons else juego.platform
             lines.append({
                 'entry': entry, 'kind': kind, 'titulo': juego.title, 'juego': juego,
-                'precio_cop': juego.price_primary if prim else juego.price_secondary,
-                'cantidad': qty, 'cuenta': acc,
-                'sub': f"{juego.platform} · Cuenta {acc}",
-                'cover_bg': cover_background(juego), 'url': f'/juego/{juego.slug}/',
+                'precio_cop': precio, 'cantidad': qty, 'cuenta': acc, 'consola': label,
+                'sub': f"{label} · Cuenta {acc}",
+                'order_title': f'{juego.title} ({label})'[:160] if cons else juego.title,
+                'cover_bg': cover_background(juego),
+                'url': f'/juego/{juego.slug}/' + (f'?consola={cons}' if cons else ''),
             })
         elif kind == 'combo':
             combo = Combo.objects.filter(pk=pk).prefetch_related('games').first()

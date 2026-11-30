@@ -45,8 +45,9 @@ class CoverInline(admin.StackedInline):
 
 @admin.register(Juego, site=gs_admin_site)
 class JuegoAdmin(admin.ModelAdmin):
-    list_display = ['cover_thumb', 'title', 'platform', 'genre', 'price_secondary', 'price_primary', 'active', 'featured']
-    list_editable = ['active', 'featured']
+    list_display = ['cover_thumb', 'title', 'platform', 'genre', 'price_secondary', 'price_primary',
+                    'price_secondary_ps4', 'price_primary_ps4', 'secondary_ps4_available', 'active', 'featured']
+    list_editable = ['secondary_ps4_available', 'active', 'featured']
     list_filter = ['platform', 'active', 'featured']
     search_fields = ['title', 'slug', 'genre']
     prepopulated_fields = {'slug': ('title',)}
@@ -54,7 +55,18 @@ class JuegoAdmin(admin.ModelAdmin):
     inlines = [CoverInline]
     fieldsets = (
         (None, {'fields': ('title', 'slug', 'platform', 'genre')}),
-        ('Precios', {'fields': ('price_secondary', 'price_primary', 'old_price_secondary', 'old_price_primary')}),
+        ('Precios PS5', {
+            'fields': ('price_secondary', 'price_primary', 'old_price_secondary', 'old_price_primary'),
+            'description': 'Precios en COP. Un precio vacío deja esa opción "Agotada". '
+                           'Un "precio antes" vacío solo significa que no hay oferta.',
+        }),
+        ('Precios PS4 (solo juegos PS4 y PS4/PS5)', {
+            'fields': ('price_secondary_ps4', 'price_primary_ps4', 'old_price_secondary_ps4', 'old_price_primary_ps4',
+                       'secondary_ps4_available'),
+            'description': 'Los juegos PS4 y PS4/PS5 muestran un selector de consola (PS5 por defecto). '
+                           'Precio vacío = "Agotada". La secundaria PS4 solo se vende si tiene precio '
+                           'y la casilla "secundaria PS4 disponible" está marcada. En juegos solo PS5 se ignoran.',
+        }),
         ('Estado', {'fields': ('active', 'featured', 'tagline', 'notas')}),
     )
 

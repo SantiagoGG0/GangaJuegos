@@ -380,38 +380,85 @@
     });
   });
 
+  /* ------------------------------- selector de consola en las tarjetas */
+  (function () {
+    // Delegado en el documento: sirve para tarjetas del servidor y las que pinta el catálogo.
+    function pick(btn) {
+      var card = btn.closest('[data-cons-card]'); if (!card) return;
+      var key = btn.getAttribute('data-cons-btn');
+      $$('[data-cons-btn]', card).forEach(function (b) { b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+      $$('[data-cpane]', card).forEach(function (p) { p.hidden = p.getAttribute('data-cpane') !== key; });
+      card.setAttribute('href', card.getAttribute('data-cons-card') + '?consola=' + key);
+    }
+    function target(e) { return e.target && e.target.closest ? e.target.closest('[data-cons-btn]') : null; }
+    document.addEventListener('click', function (e) {
+      var btn = target(e); if (!btn) return;
+      e.preventDefault(); e.stopPropagation(); pick(btn);
+    }, true);
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var btn = target(e); if (!btn) return;
+      e.preventDefault(); e.stopPropagation(); pick(btn);
+    }, true);
+  })();
+
   /* ------------------------------------------------------------- detalle */
   (function () {
     var root = $('[data-detail]'); if (!root) return;
-    var form = $('[data-add-form]', root), accInput = $('[data-acc-input]', form), acc = 'primaria';
-    function select(id) {
-      acc = id; accInput.value = id;
-      var price = '';
+    var form = $('[data-add-form]', root), accInput = $('[data-acc-input]', form), consInput = $('[data-cons-input]', form);
+    var optsEl = document.getElementById('gj-cons-opts');
+    var opts = optsEl ? JSON.parse(optsEl.textContent) : {};
+    var cons = root.getAttribute('data-cons') || 'ps5', acc = accInput.value || 'primaria';
+    var multi = Object.keys(opts).length > 1;
+    function opt(a) { return (opts[cons] || {})[a] || { price: '', old: '', ok: true }; }
+    function paint() {
+      var cur = opts[cons] || {}, o = opt(acc);
+      accInput.value = acc; if (consInput) consInput.value = cons;
       $$('[data-acc]', root).forEach(function (b) {
-        var on = b.getAttribute('data-acc') === id;
-        if (on) price = b.getAttribute('data-price');
+        var id = b.getAttribute('data-acc'), on = id === acc, x = opt(id);
+        b.setAttribute('data-price', x.price);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.setAttribute('aria-disabled', x.ok ? 'false' : 'true');
+        b.classList.toggle('is-out', !x.ok);
+        $('[data-acc-price]', b).textContent = x.price;
+        var old = $('[data-acc-old]', b); old.textContent = x.old || ''; old.hidden = !x.old;
+        if (id === 'secundaria') { var tag = $('[data-acc-tag]', b); tag.textContent = cur.savings || ''; tag.hidden = !cur.savings; }
         css(b, { borderColor: on ? '#FC8B01' : 'rgba(252,248,243,.15)', background: on ? CREAM : NAVY2, color: on ? NAVY : CREAM });
         css($('[data-acc-dot]', b), { borderColor: on ? NAVY : 'rgba(252,248,243,.4)', background: on ? NAVY : 'transparent' });
         $('[data-acc-inner]', b).style.background = on ? CREAM : 'transparent';
         $('[data-acc-sub]', b).style.color = on ? '#4A5A78' : '#C9D4E8';
       });
-      var p = id === 'primaria';
-      $$('[data-col-head]', root).forEach(function (c) { c.style.background = (c.getAttribute('data-col-head') === id) ? '#FCC602' : 'transparent'; });
-      $$('[data-col]', root).forEach(function (c) { c.style.background = (c.getAttribute('data-col') === id) ? '#FFEFC7' : 'transparent'; });
-      $$('[data-sel-price]', root).forEach(function (el) { el.textContent = price; el.setAttribute('data-pop', price); });
-      $$('[data-sel-name]', root).forEach(function (el) { el.textContent = p ? 'Cuenta primaria' : 'Cuenta secundaria'; });
-      $$('[data-sel-short]', root).forEach(function (el) { el.textContent = p ? 'Primaria' : 'Secundaria'; });
+      $$('[data-console]', root).forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-console') === cons ? 'true' : 'false'); });
+      $$('[data-disc]', root).forEach(function (el) { el.textContent = cur.disc || ''; el.hidden = !cur.disc; });
+      var p = acc === 'primaria', label = multi && cur.label ? ' · ' + cur.label : '';
+      $$('[data-col-head]', root).forEach(function (c) { c.style.background = (c.getAttribute('data-col-head') === acc) ? '#FCC602' : 'transparent'; });
+      $$('[data-col]', root).forEach(function (c) { c.style.background = (c.getAttribute('data-col') === acc) ? '#FFEFC7' : 'transparent'; });
+      $$('[data-sel-price]', root).forEach(function (el) { el.textContent = o.price; el.setAttribute('data-pop', o.price); });
+      $$('[data-sel-name]', root).forEach(function (el) { el.textContent = (p ? 'Cuenta primaria' : 'Cuenta secundaria') + label; });
+      $$('[data-sel-short]', root).forEach(function (el) { el.textContent = (p ? 'Primaria' : 'Secundaria') + label; });
+      $$('[data-add-cart],[data-buy-now]', root).forEach(function (btn) { btn.disabled = !o.ok; });
     }
-    $$('[data-acc]', root).forEach(function (b) { b.addEventListener('click', function () { select(b.getAttribute('data-acc')); }); });
+    function selectAcc(id) { if (!opt(id).ok) return; acc = id; paint(); }
+    function selectCons(key) {
+      if (!opts[key]) return;
+      cons = key;
+      // si la cuenta elegida está agotada en esta consola, pasa a la otra si está disponible
+      if (!opt(acc).ok) { var other = acc === 'primaria' ? 'secundaria' : 'primaria'; if (opt(other).ok) acc = other; }
+      paint();
+      // el enlace de la página conserva la consola (para compartirlo)
+      try { history.replaceState(null, '', root.getAttribute('data-url') + '?consola=' + key); } catch (e) {}
+    }
+    $$('[data-acc]', root).forEach(function (b) { b.addEventListener('click', function () { selectAcc(b.getAttribute('data-acc')); }); });
+    $$('[data-console]', root).forEach(function (b) { b.addEventListener('click', function () { selectCons(b.getAttribute('data-console')); }); });
     $$('[data-add-cart]', root).forEach(function (btn) {
       btn.setAttribute('data-label', btn.textContent);
       btn.addEventListener('click', function () {
-        addToCart({ type: 'juego', id: root.getAttribute('data-id'), acc: acc }, btn).catch(function () { form.submit(); });
+        if (!opt(acc).ok) return;
+        addToCart({ type: 'juego', id: root.getAttribute('data-id'), acc: acc, cons: cons }, btn).catch(function () { form.submit(); });
       });
     });
     var buy = $('[data-buy-now]', root);
-    if (buy) buy.addEventListener('click', function () { form.querySelector('[name=next]').value = 'cart'; form.submit(); });
+    if (buy) buy.addEventListener('click', function () { if (!opt(acc).ok) return; form.querySelector('[name=next]').value = 'cart'; form.submit(); });
   })();
 
   /* ------------------------------------------------------------ catálogo */
@@ -432,22 +479,29 @@
     }
     var ROW = 'display:flex;justify-content:space-between;align-items:baseline;gap:4px';
     var LBL = 'font-size:11px;font-weight:600;color:#4A5A78';
-    var PRICE = 'font-size:15px;font-weight:800;font-variant-numeric:tabular-nums';
     function card(g) {
-      // Mismo marcado que templates/partials/game_card.html
+      // Mismo marcado que templates/partials/game_card.html (k = precios por consola)
+      var k = g.k || [], sel = k.length > 1, k0 = g.k0 || 'ps5';
       var cover = g.c
         ? '<div style="position:relative;aspect-ratio:3/4;background:#0A2B66"><img src="' + esc(g.c) + '" alt="" loading="lazy" decoding="async" width="300" height="400" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">'
         : '<div style="position:relative;aspect-ratio:3/4;' + esc(g.bg) + '"><div class="gj-cover-label">' + esc(g.i) + '</div>';
-      var disc = g.dp > 0 ? '<span style="position:absolute;top:8px;right:-4px;padding:5px 10px 5px 8px;background:linear-gradient(90deg,#FC3C00,#FC8B01);color:#011E4F;font:italic 900 13px/1 \'Archivo\',sans-serif;transform:skewX(-12deg)">-' + g.dp + '%</span>' : '';
-      return '<a href="' + esc(g.u) + '" class="hv-card" data-tilt="10" data-card="1" style="cursor:pointer;display:flex;flex-direction:column;min-width:0;background:#FCF8F3;border-radius:8px;overflow:hidden;color:#011E4F;transition:transform .2s,box-shadow .2s">' +
-        cover + disc + '</div>' +
+      var hid = function (c) { return c[0] !== k0 ? ' hidden' : ''; };
+      var discs = k.map(function (c) { return c[6] ? '<span class="gj-card-disc" data-cpane="' + c[0] + '"' + hid(c) + '>' + esc(c[6]) + '</span>' : ''; }).join('');
+      var toggle = sel ? '<span class="gj-cons" role="group" aria-label="Consola">' + k.map(function (c) {
+        return '<span role="button" tabindex="0" data-cons-btn="' + c[0] + '" aria-pressed="' + (c[0] === k0) + '">' + esc(c[1]) + '</span>';
+      }).join('') + '</span>' : '';
+      var panes = k.map(function (c) {
+        return '<div data-cpane="' + c[0] + '"' + hid(c) + ' style="display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:6px;border-top:1px solid #E6DED2">' +
+          '<div style="' + ROW + '"><span style="' + LBL + '">Primaria</span><span class="gj-card-price' + (c[4] ? '' : ' out') + '">' + esc(c[2]) + '</span></div>' +
+          '<div style="' + ROW + '"><span style="' + LBL + '">Secundaria</span><span class="gj-card-price sec' + (c[5] ? '' : ' out') + '">' + esc(c[3]) + '</span></div></div>';
+      }).join('');
+      var href = g.u + (sel && k0 !== 'ps5' ? '?consola=' + k0 : '');
+      return '<a href="' + esc(href) + '" class="hv-card" data-tilt="10" data-card="1"' + (sel ? ' data-cons-card="' + esc(g.u) + '"' : '') + ' style="cursor:pointer;display:flex;flex-direction:column;min-width:0;background:#FCF8F3;border-radius:8px;overflow:hidden;color:#011E4F;transition:transform .2s,box-shadow .2s">' +
+        cover + discs + '</div>' +
         '<div style="padding:10px 10px 12px;display:flex;flex-direction:column;gap:6px;flex:1">' +
-        '<div style="font-size:11px;font-weight:800;letter-spacing:.08em;color:#4A5A78">' + esc(g.p) + '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:22px"><span style="font-size:11px;font-weight:800;letter-spacing:.08em;color:#4A5A78">' + esc(g.p) + '</span>' + toggle + '</div>' +
         '<div style="font-size:14px;line-height:18px;font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:36px">' + esc(g.t) + '</div>' +
-        '<div style="display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:6px;border-top:1px solid #E6DED2">' +
-        '<div style="' + ROW + '"><span style="' + LBL + '">Primaria</span><span style="' + PRICE + '">' + esc(g.a) + '</span></div>' +
-        '<div style="' + ROW + '"><span style="' + LBL + '">Secundaria</span><span style="' + PRICE + ';color:#C93000">' + esc(g.b) + '</span></div>' +
-        '</div></div></a>';
+        panes + '</div></a>';
     }
     function filter() {
       var q = st.q.toLowerCase(), g = st.genre.toLowerCase();

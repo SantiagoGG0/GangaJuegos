@@ -13,16 +13,31 @@ PLATFORM_CHOICES = [
     ('PS4/PS5', 'PS4/PS5'),
 ]
 
+# consolas para las que se vende un juego (la primera es la de por defecto)
+CONSOLES = ('ps5', 'ps4')
+CONSOLE_LABELS = {'ps5': 'PS5', 'ps4': 'PS4'}
+ACCOUNTS = ('primaria', 'secundaria')
+
 
 class Juego(models.Model):
     title = models.CharField('título', max_length=255)
     slug = models.SlugField('slug', max_length=180, unique=True)
     platform = models.CharField('plataforma', max_length=10, choices=PLATFORM_CHOICES)
     genre = models.CharField('género', max_length=120)
-    price_secondary = models.PositiveIntegerField('precio secundaria')
-    price_primary = models.PositiveIntegerField('precio primaria')
-    old_price_secondary = models.PositiveIntegerField('precio antes secundaria', null=True, blank=True)
-    old_price_primary = models.PositiveIntegerField('precio antes primaria', null=True, blank=True)
+    # Precios en COP. Los cuatro "price_*" son las opciones a la venta: vacío = Agotada.
+    # Los de PS5 aplican a todos los juegos; los de PS4 solo a juegos PS4 y PS4/PS5
+    # (que llevan selector de consola: los de PS4 también se juegan en PS5).
+    price_secondary = models.PositiveIntegerField('precio secundaria PS5', null=True, blank=True, help_text='Vacío = agotada.')
+    price_primary = models.PositiveIntegerField('precio primaria PS5', null=True, blank=True, help_text='Vacío = agotada.')
+    old_price_secondary = models.PositiveIntegerField('precio antes secundaria PS5', null=True, blank=True)
+    old_price_primary = models.PositiveIntegerField('precio antes primaria PS5', null=True, blank=True)
+    price_secondary_ps4 = models.PositiveIntegerField('precio secundaria PS4', null=True, blank=True, help_text='Vacío = agotada.')
+    price_primary_ps4 = models.PositiveIntegerField('precio primaria PS4', null=True, blank=True, help_text='Vacío = agotada.')
+    old_price_secondary_ps4 = models.PositiveIntegerField('precio antes secundaria PS4', null=True, blank=True)
+    old_price_primary_ps4 = models.PositiveIntegerField('precio antes primaria PS4', null=True, blank=True)
+    secondary_ps4_available = models.BooleanField(
+        'secundaria PS4 disponible', default=False,
+        help_text='Si está desmarcada, la cuenta secundaria de PS4 se muestra "Agotada" aunque tenga precio.')
     active = models.BooleanField('activo', default=True)
     featured = models.BooleanField('destacado', default=False)
     tagline = models.CharField(
@@ -43,17 +58,71 @@ class Juego(models.Model):
     def __str__(self):
         return self.title
 
+    # ------------------------------------------------ consolas y opciones de compra
+
+    @property
+    def has_console_choice(self):
+        """Juegos PS4 y PS4/PS5 llevan selector de consola; los solo PS5, no."""
+        return 'PS4' in (self.platform or '')
+
+    @property
+    def consoles(self):
+        return CONSOLES if self.has_console_choice else CONSOLES[:1]
+
+    def option(self, console, acc):
+        """(precio, precio_antes) en COP de una opción. precio None = Agotada;
+        precio_antes None = sin oferta."""
+        if console == 'ps4' and self.has_console_choice:
+            if acc == 'primaria':
+                price, old = self.price_primary_ps4, self.old_price_primary_ps4
+            else:
+                price = self.price_secondary_ps4 if self.secondary_ps4_available else None
+                old = self.old_price_secondary_ps4
+        elif acc == 'primaria':
+            price, old = self.price_primary, self.old_price_primary
+        else:
+            price, old = self.price_secondary, self.old_price_secondary
+        if not price:
+            return None, None
+        return price, (old if old and old > price else None)
+
+    def available(self, console=None):
+        consoles = [console] if console else self.consoles
+        return any(self.option(c, a)[0] for c in consoles for a in ACCOUNTS)
+
+    def console_discount(self, console):
+        best = 0
+        for acc in ACCOUNTS:
+            price, old = self.option(console, acc)
+            if price and old:
+                best = max(best, round((1 - price / old) * 100))
+        return best
+
+    @property
+    def default_console(self):
+        """PS5 por defecto; PS4 solo si en PS5 todo está agotado y en PS4 no."""
+        if self.has_console_choice and not self.available('ps5') and self.available('ps4'):
+            return 'ps4'
+        return 'ps5'
+
+    def norm_console(self, raw):
+        raw = (raw or '').strip().lower()
+        return raw if raw in self.consoles else self.default_console
+
+    @property
+    def min_price(self):
+        """Precio más bajo disponible (el "desde"), o None si todo está agotado."""
+        prices = [self.option(c, a)[0] for c in self.consoles for a in ACCOUNTS]
+        prices = [p for p in prices if p]
+        return min(prices) if prices else None
+
     @property
     def has_discount(self):
-        return bool(self.old_price_secondary or self.old_price_primary)
+        return self.discount_percent > 0
 
     @property
     def discount_percent(self):
-        if self.old_price_primary and self.old_price_primary > self.price_primary:
-            return round((1 - self.price_primary / self.old_price_primary) * 100)
-        if self.old_price_secondary and self.old_price_secondary > self.price_secondary:
-            return round((1 - self.price_secondary / self.old_price_secondary) * 100)
-        return 0
+        return max(self.console_discount(c) for c in self.consoles)
 
     @property
     def initials(self):
