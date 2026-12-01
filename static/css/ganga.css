@@ -82,6 +82,10 @@ select option { color: #011E4F; background: #FCF8F3; }
 [data-acc] s { font-size: 13px; font-weight: 700; opacity: .65; margin-left: 6px; font-style: normal; }
 button[data-add-cart]:disabled, button[data-buy-now]:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(.6); }
 
+/* Home · efecto del hero (brillo + píxeles): sube por detrás de los banners y
+   aparece con un desvanecido, sin el corte recto en el borde superior del hero */
+.gj-hero-fx { top: -240px !important; -webkit-mask-image: linear-gradient(180deg, transparent 0, rgba(0,0,0,.55) 150px, #000 300px); mask-image: linear-gradient(180deg, transparent 0, rgba(0,0,0,.55) 150px, #000 300px); }
+
 /* Home · Destacados: cuadrícula en escritorio, fila deslizable en móvil */
 .gj-feat-box {
   position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 20px;
