@@ -53,6 +53,8 @@ def transcode(hv):
         return False
     if not ffmpeg_bin():
         HeroVideo.objects.filter(pk=hv.pk).update(estado='error', estado_detalle='ffmpeg no está instalado en el servidor.')
+        from . import snapshot
+        snapshot.bump()
         return False
     original = hv.video.name
     base = os.path.splitext(os.path.basename(original))[0]

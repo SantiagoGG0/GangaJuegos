@@ -1,6 +1,7 @@
 import gzip
 import json
 import re
+import time
 
 from django.contrib import messages
 from django.db.models import Q, Sum
@@ -343,6 +344,18 @@ def catalog_data(request):
     if currency not in {c['code'] for c in _countries(currency)}:
         currency = 'COP'
 
+    # nginx no comprime JSON: se envía ya comprimido (y comprimido una sola vez por versión).
+    if 'gzip' in request.headers.get('Accept-Encoding', ''):
+        response = HttpResponse(_catalog_json_gz(currency), content_type='application/json')
+        response['Content-Encoding'] = 'gzip'
+    else:
+        response = HttpResponse(_catalog_json(currency), content_type='application/json')
+    response['Vary'] = 'Accept-Encoding'
+    response['Cache-Control'] = 'public, max-age=86400'
+    return response
+
+
+def _catalog_json(currency):
     def build():
         shaped = snapshot.shaped_games(currency)
         rows = []
@@ -359,18 +372,27 @@ def catalog_data(request):
                 row['bg'], row['i'] = s['cover_bg'], s['initials']
             rows.append(row)
         return json.dumps(rows, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+    return snapshot.cached(('catalog_json', currency), build)
 
-    body = snapshot.cached(('catalog_json', currency), build)
-    # nginx no comprime JSON: se envía ya comprimido (y comprimido una sola vez por versión).
-    if 'gzip' in request.headers.get('Accept-Encoding', ''):
-        response = HttpResponse(snapshot.cached(('catalog_json_gz', currency), lambda: gzip.compress(body, 6)),
-                                content_type='application/json')
-        response['Content-Encoding'] = 'gzip'
-    else:
-        response = HttpResponse(body, content_type='application/json')
-    response['Vary'] = 'Accept-Encoding'
-    response['Cache-Control'] = 'public, max-age=86400'
-    return response
+
+def _catalog_json_gz(currency):
+    return snapshot.cached(('catalog_json_gz', currency), lambda: gzip.compress(_catalog_json(currency), 6))
+
+
+def warm_catalog_cache():
+    """Precalienta, para cada divisa activa, lo que una página necesita:
+    precios del catálogo, menú y JSON del catálogo (ver snapshot.register_warmup)."""
+    from .context_processors import _countries, _menu_data
+    codes = [c['code'] for c in _countries('COP')] or ['COP']
+    codes.sort(key=lambda c: c != 'COP')  # Colombia primero
+    _catalog_order()
+    _catalog_genres()
+    snapshot.counts()
+    for code in codes:
+        snapshot.shaped_games(code)
+        snapshot.cached(('menu', code), lambda code=code: _menu_data(code))
+        _catalog_json_gz(code)
+        time.sleep(0.05)  # deja respirar a los requests de este proceso
 
 
 # --------------------------------------------------------------- detalle

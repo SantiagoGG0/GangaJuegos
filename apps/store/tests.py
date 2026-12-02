@@ -757,3 +757,43 @@ class HeroVideoTests(TestCase):
             call_command('convertir_videos_hero', stdout=StringIO())
         hv.refresh_from_db()
         self.assertEqual(hv.estado, 'listo')
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False, CATALOG_WARMUP_DELAY=0)
+class CatalogWarmupTests(TestCase):
+    """Al rehacer la caché se preparan todas las divisas: cambiar de país no espera."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.stamp = override_settings(CATALOG_STAMP_FILE=f'{self.tmp}/stamp')
+        self.stamp.enable()
+        from apps.catalog.models import Divisa
+        for code in ('COP', 'VES', 'MXN'):
+            Divisa.objects.update_or_create(codigo=code, defaults={'pais': code, 'tasa': 300})
+        Juego.objects.create(title='Juego', slug='juego', platform='PS5', genre='Acción', price_primary=100000)
+        snapshot.bump()
+
+    def tearDown(self):
+        self.stamp.disable()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_warmup_prepares_every_currency(self):
+        snapshot.version()  # reconstruye (sin hilo: CATALOG_WARMUP está apagado en pruebas)
+        snapshot._run_warmups(snapshot._state['stamp'])
+        keys = set(snapshot._state['data'])
+        for code in ('COP', 'VES', 'MXN'):
+            self.assertIn(('shaped', code), keys)
+            self.assertIn(('menu', code), keys)
+            self.assertIn(('catalog_json_gz', code), keys)
+        # la respuesta del JSON sale de lo ya preparado
+        resp = self.client.get(reverse('store:catalog_data'), {'cur': 'VES'}, HTTP_ACCEPT_ENCODING='gzip')
+        self.assertEqual(resp.content, snapshot._state['data'][('catalog_json_gz', 'VES')])
+
+    def test_warmup_stops_if_catalog_changed(self):
+        snapshot.version()
+        old = snapshot._state['stamp']
+        snapshot.bump()
+        snapshot.version()
+        snapshot._state['data'].clear()
+        snapshot._run_warmups(old)
+        self.assertNotIn(('shaped', 'VES'), snapshot._state['data'])

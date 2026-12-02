@@ -4,7 +4,7 @@
 {% block content %}
 <main data-page="1" data-screen-label="Ingresar" data-auth="1" style="max-width:440px;width:100%;margin:0 auto;padding:var(--authTop) var(--pad) 56px;display:flex;flex-direction:column;gap:20px">
   <div style="display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center">
-    <img data-float="1" src="{% static 'img/ganga-icon.png' %}" alt="" style="width:56px;height:56px;object-fit:contain">
+    <img data-float="1" src="{% static 'img/ganga-icon-256.webp' %}" width="256" height="256" alt="" style="width:56px;height:56px;object-fit:contain">
     <h1 data-auth-title="1" data-login="Bienvenido de nuevo" data-signup="Crea tu cuenta" style="margin:0;font:italic 900 30px/1 'Archivo',sans-serif;font-stretch:112%;text-transform:uppercase">{% if tab == 'signup' %}Crea tu cuenta{% else %}Bienvenido de nuevo{% endif %}</h1>
     <p data-auth-sub="1" data-login="Ingresa para ver tus pedidos y tu saldo a favor." data-signup="Guarda tus pedidos y acumula saldo a favor." style="margin:0;font-size:14px;line-height:20px;color:#C9D4E8">{% if tab == 'signup' %}Guarda tus pedidos y acumula saldo a favor.{% else %}Ingresa para ver tus pedidos y tu saldo a favor.{% endif %}</p>
   </div>

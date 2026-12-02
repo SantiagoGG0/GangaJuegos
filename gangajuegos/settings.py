@@ -3,6 +3,7 @@ Django settings for gangajuegos project.
 """
 
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -127,6 +128,10 @@ STORAGES = {
 
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+# Precalentar en segundo plano la caché del catálogo en todas las divisas
+# (apps.catalog.snapshot). En las pruebas no: los hilos chocarían con la base de pruebas.
+CATALOG_WARMUP = sys.argv[1:2] != ['test']
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 

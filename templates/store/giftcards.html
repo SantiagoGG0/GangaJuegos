@@ -8,7 +8,7 @@
     {% for g in gifts %}
       <button type="button" data-gift="{{ g.pk }}" data-amt="{{ g.amt }}" data-price="{{ g.price }}" data-tilt="14" data-holo="1" style="cursor:pointer;text-align:left;padding:0;border:2px solid {% if g.pk == sel.pk %}#FC8B01{% else %}transparent{% endif %};border-radius:8px;background:#0A2B66;overflow:hidden;display:flex;flex-direction:column;color:#FCF8F3">
         <div data-fly-img="{% if g.pk == sel.pk %}1{% endif %}" style="aspect-ratio:1.6;width:100%;background:{{ g.art }};padding:12px;display:flex;flex-direction:column;justify-content:space-between">
-          <img src="{% static 'img/ganga-icon.png' %}" alt="" style="width:28px;height:28px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(1,30,79,.4))">
+          <img src="{% static 'img/ganga-icon-256.webp' %}" width="256" height="256" alt="" style="width:28px;height:28px;object-fit:contain;filter:drop-shadow(0 0 1px rgba(1,30,79,.4))">
           <div style="font:italic 900 28px/1 'Archivo',sans-serif;font-stretch:112%;color:#011E4F">USD {{ g.amt }}</div>
         </div>
         <div style="padding:10px 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;width:100%"><span style="font-size:12px;color:#A9B8D6">Precio</span><span style="font-weight:900;font-size:16px">{{ g.price }}</span></div>

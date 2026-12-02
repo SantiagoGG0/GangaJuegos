@@ -10,14 +10,42 @@ carátulas, videos del hero o tasas de cambio llama a `bump()` (vía señales,
 ver apps.py), que reescribe un archivo testigo. Cada request compara la fecha
 de modificación de ese archivo (un `stat`, microsegundos) y, si cambió, ese
 proceso descarta su caché. Además, por seguridad, la caché vence sola a los
-`TTL` segundos."""
+`TTL` segundos.
+
+Precalentado: cuando un proceso rehace su caché, un hilo en segundo plano
+prepara también las demás divisas (precios, menú y JSON del catálogo, ver
+`register_warmup`). Así cambiar de país no espera a que se calculen los
+precios de todo el catálogo en esa moneda."""
+import logging
 import os
+import threading
 import time
 
 from django.conf import settings
 
-TTL = 300
+log = logging.getLogger(__name__)
+
+TTL = 3600
 _state = {'stamp': None, 'at': 0.0, 'data': {}}
+_warmups = []
+
+
+def register_warmup(fn):
+    """Registra una función que precalienta la caché (se llama en un hilo
+    aparte después de cada reconstrucción)."""
+    if fn not in _warmups:
+        _warmups.append(fn)
+
+
+def _run_warmups(stamp):
+    time.sleep(getattr(settings, 'CATALOG_WARMUP_DELAY', 0.5))  # que termine primero el request que la disparó
+    for fn in list(_warmups):
+        if _state['stamp'] != stamp:  # el catálogo volvió a cambiar: ese otro hilo se encarga
+            return
+        try:
+            fn()
+        except Exception:  # noqa: BLE001 — precalentar nunca debe romper nada
+            log.exception('No se pudo precalentar la caché del catálogo')
 
 
 def _stamp_path():
@@ -52,6 +80,8 @@ def cached(key, builder):
     stamp = _current_stamp()
     if stamp != _state['stamp'] or now - _state['at'] > TTL:
         _state.update(stamp=stamp, at=now, data={})
+        if _warmups and getattr(settings, 'CATALOG_WARMUP', True):
+            threading.Thread(target=_run_warmups, args=(stamp,), daemon=True, name='catalog-warmup').start()
     data = _state['data']
     if key not in data:
         data[key] = builder()

@@ -5,10 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }} · Ganga Juegos Panel</title>
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" type="image/png" href="{% static 'img/ganga-icon.png' %}">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" sizes="64x64" href="{% static 'img/favicon-64.png' %}">
+{% include "partials/fonts.html" %}
 <style>
 body{margin:0;background:#F4EFE7;color:#011E4F;font-family:'Archivo',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 *{box-sizing:border-box}
@@ -31,7 +29,7 @@ form.gj-contents{display:contents}
 <div class="gjp-wrap" style="min-height:100vh;display:flex">
   <aside class="gjp-side" style="width:232px;flex-shrink:0;background:#011E4F;color:#FCF8F3;display:flex;flex-direction:column;position:sticky;top:0;height:100vh">
     <a href="{% url 'gsadmin:dashboard_resumen' %}" style="display:flex;align-items:center;gap:10px;padding:20px 18px 18px;border-bottom:1px solid rgba(252,248,243,.1);color:#FCF8F3">
-      <img src="{% static 'img/ganga-icon.png' %}" alt="" style="width:36px;height:36px;object-fit:contain">
+      <img src="{% static 'img/ganga-icon-256.webp' %}" width="256" height="256" alt="" style="width:36px;height:36px;object-fit:contain">
       <div>
         <div style="font:italic 900 16px/0.9 'Archivo',sans-serif;font-stretch:112%;text-transform:uppercase">Ganga <span style="color:#FC8B01">Juegos</span></div>
         <div style="font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#A9B8D6;margin-top:4px">Panel</div>
