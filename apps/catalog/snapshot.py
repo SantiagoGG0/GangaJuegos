@@ -73,3 +73,18 @@ def shaped_games(currency):
         clear_rates_cache()  # que los precios usen las tasas recién guardadas
         return {g.pk: shape_game(g, currency=currency) for g in active_games()}
     return cached(('shaped', currency), build)
+
+
+def counts():
+    """Cuántos juegos y ofertas hay en el catálogo activo. Es la única fuente
+    de estas cifras (home, menú, meta description, catálogo): todas salen de
+    la misma lista de juegos activos, así que nunca se contradicen."""
+    def build():
+        games = active_games()
+        return {
+            'games': len(games),
+            'deals': sum(1 for g in games if g.discount_percent > 0),
+            'PS5': sum(1 for g in games if 'PS5' in g.platform),
+            'PS4': sum(1 for g in games if 'PS4' in g.platform),
+        }
+    return cached('counts', build)

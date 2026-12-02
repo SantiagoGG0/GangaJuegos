@@ -55,7 +55,7 @@ FAQ = [
     {'q': '¿Los juegos son originales?', 'a': 'Sí. Son cuentas digitales compradas en PlayStation Store. No vendemos copias ni códigos no oficiales.'},
     {'q': '¿Tengo garantía?', 'a': 'Sí, un año sobre la cuenta. Si algo falla, lo resolvemos por WhatsApp.'},
     {'q': '¿Cómo me llega la cuenta?', 'a': 'Te enviamos las credenciales y un instructivo paso a paso por WhatsApp o correo. Si algo no queda claro, te acompañamos.'},
-    {'q': '¿Cuánto tarda la entrega?', 'a': 'Entre 5 y 15 minutos después de validar tu pago, en horario de 10 a 20 h, todos los días.'},
+    {'q': '¿Cuánto tarda la entrega?', 'a': 'Entre 5 y 15 minutos después de validar tu pago, en horario de {hours}, todos los días.'},
     {'q': '¿Qué métodos de pago aceptan?', 'a': 'Mercado Pago (tarjeta, PSE, Nequi o Efecty), PayPal, o coordinando el pago directamente por WhatsApp.'},
     {'q': '¿Puedo comprar desde otro país?', 'a': 'Sí. Vendemos en {countries}. Elige tu país en el menú para ver los precios en tu moneda.'},
 ]

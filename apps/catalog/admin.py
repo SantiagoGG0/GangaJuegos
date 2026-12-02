@@ -144,15 +144,39 @@ class DivisaAdmin(admin.ModelAdmin):
 
 @admin.register(HeroVideo, site=gs_admin_site)
 class HeroVideoAdmin(admin.ModelAdmin):
-    list_display = ['juego', 'order', 'active', 'preview']
+    list_display = ['__str__', 'order', 'active', 'preview', 'conversion']
     list_editable = ['order', 'active']
     autocomplete_fields = ['juego']
+    fields = ['juego', 'video', 'poster', 'titulo', 'enlace', 'order', 'active', 'conversion']
+    readonly_fields = ['conversion']
+    actions = ['reconvertir']
 
-    @admin.display(description='Vista previa')
+    @admin.display(description='Imagen mientras carga')
     def preview(self, obj):
-        if obj.poster:
-            return format_html('<img src="{}" style="width:34px;height:45px;object-fit:cover;border-radius:4px;">', obj.poster.url)
+        from .presentation import cover_url
+        src = (cover_url(obj.juego) if obj.juego_id else '') or (obj.poster.url if obj.poster else '')
+        if src:
+            return format_html('<img src="{}" style="width:34px;height:45px;object-fit:cover;border-radius:4px;">', src)
         return '—'
+
+    @admin.display(description='Versiones optimizadas')
+    def conversion(self, obj):
+        if not obj.pk:
+            return 'Se generan al guardar: 720p sin audio y una versión liviana para celular.'
+        if obj.estado == 'listo':
+            return format_html('Listo · <a href="{}" target="_blank">720p</a> · <a href="{}" target="_blank">celular</a>',
+                               obj.video_hd.url, obj.video_movil.url)
+        if obj.estado == 'error':
+            return f'Error al convertir: {obj.estado_detalle}' if obj.estado_detalle else 'Error al convertir'
+        return 'Convirtiendo… (tarda uno o dos minutos; mientras tanto el home muestra la imagen)'
+
+    @admin.action(description='Volver a generar las versiones optimizadas')
+    def reconvertir(self, request, queryset):
+        from .hero_video import schedule
+        for hv in queryset:
+            HeroVideo.objects.filter(pk=hv.pk).update(estado='pendiente', estado_detalle='')
+            schedule(hv.pk)
+        self.message_user(request, f'Conversión iniciada para {queryset.count()} video(s).')
 
 
 @admin.register(Testimonial, site=gs_admin_site)

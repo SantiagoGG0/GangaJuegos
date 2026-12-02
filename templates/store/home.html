@@ -38,16 +38,16 @@
       <div data-reveal="scale" data-delay="250" style="flex:1 1 440px;min-width:0;display:flex;flex-direction:column;gap:12px">
         <a href="{{ slide0.url }}" data-hero-card="1" data-tilt="5" data-swap="{{ slide0.title }}" style="display:block;position:relative;aspect-ratio:16/10;border-radius:8px;overflow:hidden;cursor:pointer;background:repeating-linear-gradient(135deg,#0A2B66 0 10px,#082558 10px 20px);color:#FCF8F3">
           <div data-hero-media="1" style="position:absolute;inset:0">
-            {% if slide0.video %}<video class="gj-hero-video" src="{{ slide0.video }}" {% if slide0.image %}poster="{{ slide0.image }}"{% endif %} autoplay muted loop playsinline preload="metadata"></video>
-            {% elif slide0.image %}<div style="position:absolute;inset:0;background:url('{{ slide0.image }}') center/cover no-repeat"></div>
-            {% else %}<div style="position:absolute;top:14px;left:14px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8FA3C7">Tráiler en loop · video 16:10</div>{% endif %}
+            {% if slide0.image %}<div class="gj-hero-img" style="background-image:url('{{ slide0.image }}')"></div>{% endif %}
+            {% if slide0.video %}<video class="gj-hero-video" data-src="{{ slide0.video }}" data-src-m="{{ slide0.video_m }}" muted loop playsinline preload="none" aria-hidden="true"></video>{% endif %}
+            {% if not slide0.image and not slide0.video %}<div style="position:absolute;top:14px;left:14px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8FA3C7">Tráiler en loop · video 16:10</div>{% endif %}
           </div>
           <div data-hero-disc="1" {% if not slide0.disc %}hidden{% endif %} style="position:absolute;top:12px;right:-6px;padding:8px 18px 8px 14px;background:linear-gradient(90deg,#FC3C00,#FC8B01);color:#011E4F;font:italic 900 22px/1 'Archivo',sans-serif;transform:skewX(-12deg)">{{ slide0.disc }}</div>
           <div style="position:absolute;inset:auto 0 0 0;padding:56px 16px 16px;background:linear-gradient(transparent,rgba(1,20,55,.95));display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
             <div style="min-width:0">
-              <div style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#FCC602"><span data-hero-plat="1">{{ slide0.plat }}</span> · Destacado</div>
+              <div style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#FCC602"><span data-hero-plat="1">{% if slide0.plat %}{{ slide0.plat }} · {% endif %}</span>Destacado</div>
               <div data-hero-title="1" style="font:italic 900 24px/1 'Archivo',sans-serif;font-stretch:110%;text-transform:uppercase;margin-top:6px">{{ slide0.title }}</div>
-              <div style="font-size:14px;color:#C9D4E8;margin-top:6px">Desde <strong data-hero-from="1" style="color:#FCF8F3;font-weight:800">{{ slide0.from }}</strong></div>
+              <div data-hero-from-row="1" {% if not slide0.from %}hidden{% endif %} style="font-size:14px;color:#C9D4E8;margin-top:6px">Desde <strong data-hero-from="1" style="color:#FCF8F3;font-weight:800">{{ slide0.from }}</strong></div>
             </div>
             <span style="flex-shrink:0;width:44px;height:44px;border-radius:4px;background:#FCF8F3;color:#011E4F;font-size:20px;font-weight:800;display:flex;align-items:center;justify-content:center">→</span>
           </div>

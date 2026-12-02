@@ -5,6 +5,7 @@ import uuid
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils import timezone
+from django.utils.text import slugify
 
 
 PLATFORM_CHOICES = [
@@ -334,23 +335,42 @@ VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'm4v', 'ogg', 'ogv']
 
 def hero_video_upload_to(instance, filename):
     ext = os.path.splitext(filename)[1].lower() or '.mp4'
-    return f'site/hero-videos/{instance.juego.slug}{ext}'
+    base = instance.juego.slug if instance.juego_id else slugify(instance.titulo or os.path.splitext(filename)[0])[:60] or 'video'
+    return f'site/hero-videos/{base}{ext}'
 
 
 class HeroVideo(models.Model):
-    """Carrusel de video del hero de inicio. Cada video está ligado a un
-    juego destacado: al cambiar de video cambia también la tarjeta flotante
-    de precio/CTA que se muestra sobre él."""
-    juego = models.OneToOneField(Juego, on_delete=models.CASCADE, related_name='hero_video')
+    """Carrusel de video del hero de inicio. Normalmente el video está ligado
+    a un juego: al cambiar de video cambia también la tarjeta flotante de
+    precio/CTA y, mientras el video carga, se ve la carátula del juego. Un
+    video sin juego usa la imagen que se elija en el panel.
+
+    Al subir un video se generan dos versiones optimizadas sin audio (720p
+    para computador y una más liviana para celular) con ffmpeg, en segundo
+    plano (ver apps.catalog.hero_video)."""
+    STATUS = [('', 'Sin convertir'), ('pendiente', 'Convirtiendo…'), ('listo', 'Listo'), ('error', 'Error al convertir')]
+
+    juego = models.OneToOneField(
+        Juego, on_delete=models.CASCADE, related_name='hero_video', null=True, blank=True,
+        help_text='Opcional. Con juego, la tarjeta muestra su precio y mientras el video carga se ve su carátula del catálogo.',
+    )
+    titulo = models.CharField('título (solo sin juego)', max_length=120, blank=True,
+                              help_text='Texto de la tarjeta cuando el video no está ligado a un juego.')
+    enlace = models.CharField('enlace (solo sin juego)', max_length=300, blank=True,
+                              help_text='A dónde lleva el clic cuando el video no tiene juego. Vacío: al catálogo.')
     video = models.FileField(
         'video', upload_to=hero_video_upload_to,
         validators=[FileExtensionValidator(allowed_extensions=VIDEO_EXTENSIONS)],
-        help_text='Formatos permitidos: ' + ', '.join(VIDEO_EXTENSIONS) + '. Se reproduce en silencio y en bucle, recortado a la forma del contenedor.',
+        help_text='Formatos permitidos: ' + ', '.join(VIDEO_EXTENSIONS) + '. Al guardarlo se crea una versión 720p sin audio y otra liviana para celular.',
     )
     poster = models.ImageField(
-        'imagen de vista previa', upload_to='site/hero-videos/posters/', blank=True, null=True,
-        help_text='Se muestra mientras el video carga o si el navegador no puede reproducirlo. Si no subes una, se usa la carátula del juego.',
+        'imagen mientras carga (solo sin juego)', upload_to='site/hero-videos/posters/', blank=True, null=True,
+        help_text='Obligatoria si el video no está ligado a un juego: se muestra mientras el video carga o si no se puede reproducir. Con juego se usa siempre su carátula.',
     )
+    video_hd = models.FileField('versión 720p', upload_to='site/hero-videos/opt/', blank=True, editable=False)
+    video_movil = models.FileField('versión celular', upload_to='site/hero-videos/opt/', blank=True, editable=False)
+    estado = models.CharField('conversión', max_length=12, choices=STATUS, blank=True, default='', editable=False)
+    estado_detalle = models.CharField(max_length=300, blank=True, default='', editable=False)
     order = models.PositiveIntegerField('orden', default=0)
     active = models.BooleanField('activo', default=True)
 
@@ -360,7 +380,36 @@ class HeroVideo(models.Model):
         ordering = ['order', 'id']
 
     def __str__(self):
-        return f'Video de {self.juego.title}'
+        return f'Video de {self.juego.title}' if self.juego_id else f'Video: {self.titulo or self.video.name}'
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if not self.juego_id and not self.poster:
+            raise ValidationError({'poster': 'Sin juego asociado, elige la imagen que se muestra mientras el video carga.'})
+
+    def save(self, *args, **kwargs):
+        # ¿Cambió el archivo de video? Entonces las versiones optimizadas ya no
+        # sirven: se borran y se vuelve a convertir al terminar de guardar.
+        old = None
+        if self.pk:
+            old = HeroVideo.objects.filter(pk=self.pk).values_list('video', 'video_hd', 'video_movil').first()
+        changed = bool(self.video) and (old is None or not getattr(self.video, '_committed', True) or old[0] != self.video.name)
+        if changed:
+            if old:
+                from django.core.files.storage import default_storage
+                for name in old[1:]:
+                    if name:
+                        default_storage.delete(name)
+            self.video_hd = self.video_movil = ''
+            self.estado, self.estado_detalle = 'pendiente', ''
+            if kwargs.get('update_fields') is not None:
+                kwargs['update_fields'] = set(kwargs['update_fields']) | {'video_hd', 'video_movil', 'estado', 'estado_detalle'}
+        super().save(*args, **kwargs)
+        if changed:
+            from django.db import transaction
+
+            from .hero_video import schedule
+            transaction.on_commit(lambda: schedule(self.pk))
 
 
 class SiteSettings(models.Model):

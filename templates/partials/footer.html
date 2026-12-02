@@ -4,7 +4,7 @@
     <div style="display:flex;flex-wrap:wrap;gap:28px 40px">
       <div style="flex:1 1 240px;display:flex;flex-direction:column;gap:10px">
         <img src="{% static 'img/ganga-logo.png' %}" alt="Ganga Juegos · Tienda digital de videojuegos" style="height:72px;width:auto;align-self:flex-start;margin:-10px 0 -6px -6px">
-        <div style="font-size:14px;line-height:21px;color:#4A5A78;max-width:300px">Cuentas digitales originales para PS4 y PS5, con entrega en minutos y garantía de 1 año. Atención de 10 a 20 h, todos los días.</div>
+        <div style="font-size:14px;line-height:21px;color:#4A5A78;max-width:300px">Cuentas digitales originales para PS4 y PS5, con entrega en minutos y garantía de 1 año. Atención de <span data-hours="1">{{ business_hours }}</span>, todos los días.</div>
       </div>
       <div style="flex:1 1 140px;display:flex;flex-direction:column;gap:10px">
         <div style="font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase">Catálogo</div>
@@ -30,6 +30,6 @@
         <a href="{% url 'store:privacy' %}" class="hv-red" style="font-size:14px;color:#4A5A78">Política de privacidad</a>
       </div>
     </div>
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;padding-top:16px;border-top:1px solid #E6DED2;font-size:13px;color:#4A5A78"><span>© {% now "Y" %} Ganga Juegos</span><span>Atención de 10 a 20 h · todos los días</span></div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 20px;padding-top:16px;border-top:1px solid #E6DED2;font-size:13px;color:#4A5A78"><span>© {% now "Y" %} Ganga Juegos</span><span>Atención de <span data-hours="1">{{ business_hours }}</span> · todos los días</span></div>
   </div>
 </footer>

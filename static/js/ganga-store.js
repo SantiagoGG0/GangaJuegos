@@ -15,6 +15,8 @@
   function $$(sel, root) { return [].slice.call((root || document).querySelectorAll(sel)); }
   function css(el, styles) { if (el) Object.keys(styles).forEach(function (k) { el.style[k] = styles[k]; }); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // '$ 79.900 COP' → código de moneda más pequeño (igual que el filtro `precio` del servidor)
+  function price(t) { return esc(t).replace(/(\d) ([A-Z]{3})$/, '$1 <span class="gj-cur">$2</span>'); }
   function json(id) { var el = document.getElementById(id); if (!el) return null; try { return JSON.parse(el.textContent); } catch (e) { return null; } }
   function store(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { return null; } }
   function csrf() { var m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/); return m ? decodeURIComponent(m[1]) : ''; }
@@ -130,10 +132,32 @@
   (function () {
     var slides = json('gj-slides'), card = $('[data-hero-card]'), dots = $('[data-hero-dots]');
     if (!slides || !card || !slides.length) return;
-    var idx = 0, timer;
+    var idx = 0, timer, ready = false;
+    // El video se pide después de que carga todo lo demás (así la página abre
+    // rápido en celular): en pantallas chicas la versión liviana, en
+    // computador la 720p. Mientras tanto, o si falla, se ve la carátula y el
+    // video aparece encima con un desvanecido cuando ya está reproduciendo.
+    var small = window.matchMedia && matchMedia('(max-width: 899.98px)').matches;
+    var saveData = navigator.connection && navigator.connection.saveData;
+    function playVideo(v) {
+      if (!v || v.getAttribute('src') || saveData) return;
+      var src = (small && v.getAttribute('data-src-m')) || v.getAttribute('data-src');
+      if (!src) return;
+      v.addEventListener('playing', function () { v.classList.add('is-ready'); }, { once: true });
+      v.addEventListener('error', function () { v.remove(); }, { once: true });
+      v.src = src;
+      var p = v.play(); if (p && p.catch) p.catch(function () {});
+    }
+    function playCurrent() { if (ready) playVideo($('[data-hero-media] video', card)); }
+    function whenLoaded() {
+      ready = true;
+      (window.requestIdleCallback || function (f) { setTimeout(f, 150); })(playCurrent, { timeout: 1500 });
+    }
+    if (document.readyState === 'complete') whenLoaded(); else window.addEventListener('load', whenLoaded, { once: true });
     function media(s) {
-      if (s.video) return '<video class="gj-hero-video" src="' + esc(s.video) + '"' + (s.image ? ' poster="' + esc(s.image) + '"' : '') + ' autoplay muted loop playsinline preload="metadata"></video>';
-      if (s.image) return '<div style="position:absolute;inset:0;background:url(\'' + esc(s.image) + '\') center/cover no-repeat"></div>';
+      var html = s.image ? '<div class="gj-hero-img" style="background-image:url(\'' + esc(s.image) + '\')"></div>' : '';
+      if (s.video) html += '<video class="gj-hero-video" data-src="' + esc(s.video) + '" data-src-m="' + esc(s.video_m || s.video) + '" muted loop playsinline preload="none" aria-hidden="true"></video>';
+      if (html) return html;
       return '<div style="position:absolute;top:14px;left:14px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#8FA3C7">Tráiler en loop · video 16:10</div>';
     }
     function renderDots() {
@@ -147,10 +171,12 @@
       var s = slides[idx];
       card.href = s.url;
       $('[data-hero-media]', card).innerHTML = media(s);
+      playCurrent();
       var disc = $('[data-hero-disc]', card); disc.textContent = s.disc; disc.hidden = !s.disc;
-      $('[data-hero-plat]', card).textContent = s.plat;
+      $('[data-hero-plat]', card).textContent = s.plat ? s.plat + ' · ' : '';
       $('[data-hero-title]', card).textContent = s.title;
       $('[data-hero-from]', card).textContent = s.from;
+      $('[data-hero-from-row]', card).hidden = !s.from;
       card.setAttribute('data-swap', s.title + '|' + idx);
       renderDots();
     }
@@ -477,7 +503,6 @@
       if (b.hasAttribute('data-chip')) css(b, { background: on ? '#FC8B01' : 'transparent', color: on ? NAVY : CREAM, borderColor: on ? '#FC8B01' : LINE_D });
       else css(b, { borderLeftColor: on ? '#FC8B01' : 'transparent', color: on ? '#FCC602' : CREAM, fontWeight: on ? '700' : '500' });
     }
-    var ROW = 'display:flex;justify-content:space-between;align-items:baseline;gap:4px';
     var LBL = 'font-size:11px;font-weight:600;color:#4A5A78';
     function card(g) {
       // Mismo marcado que templates/partials/game_card.html (k = precios por consola)
@@ -492,8 +517,8 @@
       }).join('') + '</span>' : '';
       var panes = k.map(function (c) {
         return '<div data-cpane="' + c[0] + '"' + hid(c) + ' style="display:flex;flex-direction:column;gap:2px;margin-top:auto;padding-top:6px;border-top:1px solid #E6DED2">' +
-          '<div style="' + ROW + '"><span style="' + LBL + '">Primaria</span><span class="gj-card-price' + (c[4] ? '' : ' out') + '">' + esc(c[2]) + '</span></div>' +
-          '<div style="' + ROW + '"><span style="' + LBL + '">Secundaria</span><span class="gj-card-price sec' + (c[5] ? '' : ' out') + '">' + esc(c[3]) + '</span></div></div>';
+          '<div class="gj-card-row"><span style="' + LBL + '">Primaria</span><span class="gj-card-price' + (c[4] ? '' : ' out') + '">' + price(c[2]) + '</span></div>' +
+          '<div class="gj-card-row"><span style="' + LBL + '">Secundaria</span><span class="gj-card-price sec' + (c[5] ? '' : ' out') + '">' + price(c[3]) + '</span></div></div>';
       }).join('');
       var href = g.u + (sel && k0 !== 'ps5' ? '?consola=' + k0 : '');
       return '<a href="' + esc(href) + '" class="hv-card" data-tilt="10" data-card="1"' + (sel ? ' data-cons-card="' + esc(g.u) + '"' : '') + ' style="cursor:pointer;display:flex;flex-direction:column;min-width:0;background:#FCF8F3;border-radius:8px;overflow:hidden;color:#011E4F;transition:transform .2s,box-shadow .2s">' +

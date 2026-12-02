@@ -3,7 +3,7 @@ import json
 import re
 
 from django.contrib import messages
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -79,11 +79,13 @@ def _plat_match(game_plat, plat):
     return plat == 'Todos' or plat in game_plat
 
 
-def _faq():
+def _faq(currency='COP'):
     from .context_processors import _countries
+    from .hours import business_hours
+    hours = business_hours(currency)
     names = [c['name'] for c in _countries('COP')]
     text = (', '.join(names[:-1]) + ' y ' + names[-1]) if len(names) > 1 else ''.join(names)
-    return [{'q': f['q'], 'a': f['a'].replace('{countries}', text)} for f in C.FAQ]
+    return [{'q': f['q'], 'a': f['a'].replace('{countries}', text).replace('{hours}', hours)} for f in C.FAQ]
 
 
 # ---------------------------------------------------------------- home
@@ -97,21 +99,30 @@ def home(request):
     currency = _currency(request)
     games = _active_games()
     shaped = snapshot.shaped_games(currency)
+    counts = snapshot.counts()
 
     slides = []
     with_video = set()
-    for hv in HeroVideo.objects.filter(active=True, juego__active=True).select_related('juego', 'juego__cover').order_by('order', 'id'):
-        g = shaped.get(hv.juego_id)
-        if not g:
-            continue
-        with_video.add(hv.juego_id)
-        slides.append({**_slide(g), 'video': hv.video.url, 'image': hv.poster.url if hv.poster else g['cover_url']})
+    videos = (HeroVideo.objects.filter(active=True).filter(Q(juego__isnull=True) | Q(juego__active=True))
+              .select_related('juego').order_by('order', 'id'))
+    for hv in videos:
+        srcs = _hero_video_sources(hv)
+        if hv.juego_id:
+            g = shaped.get(hv.juego_id)
+            if not g:
+                continue
+            with_video.add(hv.juego_id)
+            # Mientras carga (o si no se puede reproducir) se ve la carátula del catálogo.
+            slides.append({**_slide(g), **srcs, 'image': g['cover_url'] or (hv.poster.url if hv.poster else '')})
+        else:
+            slides.append({'title': hv.titulo, 'plat': '', 'from': '', 'disc': '', 'url': hv.enlace or reverse('store:catalog'),
+                           **srcs, 'image': hv.poster.url if hv.poster else ''})
     # Los destacados sin video entran después de los videos, con su carátula.
     feat = [shaped[g.pk] for g in games if g.featured and g.pk not in with_video][:max(0, HERO_SLIDES - len(slides))]
     if not slides and len(feat) < 3:
         extra = [shaped[g.pk] for g in sorted(games, key=lambda g: -g.discount_percent) if not g.featured]
         feat += extra[:3 - len(feat)]
-    slides += [{**_slide(g), 'video': '', 'image': g['cover_url']} for g in feat]
+    slides += [{**_slide(g), 'video': '', 'video_m': '', 'image': g['cover_url']} for g in feat]
 
     ranked = _ranked(games)
     deals = [shaped[g.pk] for g in sorted(games, key=lambda g: -g.discount_percent) if g.discount_percent > 0][:HOME_RAIL]
@@ -161,7 +172,7 @@ def home(request):
             {'kicker': 'Ahorra más', 'title': 'Combos', 'desc': '2 o 3 juegos en una sola compra', 'bar': '#FCC602', 'url': reverse('store:combos')},
         ],
         'stats': [
-            {'n': str(len(games)), 'pre': '', 'v': f'{len(games):,}'.replace(',', '.'), 'l': 'títulos en catálogo'},
+            {'n': str(counts['games']), 'pre': '', 'v': f"{counts['games']:,}".replace(',', '.'), 'l': 'títulos en catálogo'},
             {'n': '50000', 'pre': '+', 'v': '+50.000', 'l': 'entregas exitosas'},
             {'n': '1', 'pre': '', 'v': '1 año', 'l': 'de garantía'},
             {'n': '', 'pre': '', 'v': '5–15 min', 'l': 'de entrega'},
@@ -170,7 +181,7 @@ def home(request):
         'genre_tiles': genre_tiles,
         'steps': C.STEPS,
         'reviews': testimonials,
-        'home_faqs': _faq()[:5],
+        'home_faqs': _faq(currency)[:5],
         'review_count': f'{settings_row.review_count:,}'.replace(',', '.'),
         'review_rating': f'{settings_row.review_rating}'.replace('.', ','),
         'launch': _launch_banner(settings_row, shaped),
@@ -204,6 +215,17 @@ def _launch_banner(settings_row, shaped):
         'target': settings_row.launch_at.isoformat(), 'released': left == 0,
         'parts': [(left // 86400, 'Días'), (left % 86400 // 3600, 'Horas'), (left % 3600 // 60, 'Min'), (left % 60, 'Seg')],
     }
+
+
+def _hero_video_sources(hv):
+    """URLs del video del hero: 720p para computador y la versión liviana
+    para celular. Mientras se convierten se usa el original si el navegador
+    lo puede reproducir; si la conversión falló, solo se muestra la imagen."""
+    if hv.estado == 'listo' and hv.video_hd and hv.video_movil:
+        return {'video': hv.video_hd.url, 'video_m': hv.video_movil.url}
+    if hv.estado != 'error' and hv.video and hv.video.name.lower().endswith(('.mp4', '.webm', '.m4v')):
+        return {'video': hv.video.url, 'video_m': hv.video.url}
+    return {'video': '', 'video_m': ''}
 
 
 def _slide(g):
@@ -603,7 +625,7 @@ def help_view(request):
     sel = next((h for h in issues if h['key'] == key), issues[0])
     return render(request, 'store/help.html', {
         'issues': issues, 'sel': sel, 'issues_json': _json({h['key']: {'msg': h['msg'], 'link': h['link']} for h in issues}),
-        'faqs': _faq(),
+        'faqs': _faq(_currency(request)),
     })
 
 

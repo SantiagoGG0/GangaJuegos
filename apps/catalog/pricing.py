@@ -6,8 +6,9 @@ editable desde el panel (pestaña Divisas). VES es especial: su `tasa` es la
 tasa BCV en Bs por euro y el precio se arma en USD + un recargo fijo.
 
 El formato (símbolo, decimales y redondeo) sigue el rediseño de Ganga
-Juegos: `$ 139.900`, `US$ 34,15`, `AR$ 60.040`, `S/ 138,75`, `MX$ 713`,
-`CLP$ 37.540`, `Gs 297.100`.
+Juegos y siempre termina con el código de la moneda, para que nadie confunda
+pesos con dólares: `$ 139.900 COP`, `$ 34,15 USD`, `$ 60.040 ARS`,
+`S/ 138,75 PEN`, `$ 713 MXN`, `$ 37.540 CLP`, `Gs 297.100 PYG`.
 """
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -17,12 +18,12 @@ VES_MARKUP_USD = Decimal('3')
 # código → (símbolo, decimales, paso de redondeo, etiqueta del redondeo)
 CURRENCY_DISPLAY = {
     'COP': ('$', 0, Decimal('100'), 'Centena'),
-    'USD': ('US$', 2, Decimal('0.01'), 'Centavo'),
-    'USDEC': ('US$', 2, Decimal('0.01'), 'Centavo'),
-    'MXN': ('MX$', 0, Decimal('1'), 'Unidad'),
-    'ARS': ('AR$', 0, Decimal('10'), 'Decena'),
+    'USD': ('$', 2, Decimal('0.01'), 'Centavo'),
+    'USDEC': ('$', 2, Decimal('0.01'), 'Centavo'),
+    'MXN': ('$', 0, Decimal('1'), 'Unidad'),
+    'ARS': ('$', 0, Decimal('10'), 'Decena'),
     'PEN': ('S/', 2, Decimal('0.01'), 'Céntimo'),
-    'CLP': ('CLP$', 0, Decimal('10'), 'Decena'),
+    'CLP': ('$', 0, Decimal('10'), 'Decena'),
     'VES': ('Bs.', 0, Decimal('1'), 'Unidad'),
     'PYG': ('Gs', 0, Decimal('100'), 'Centena'),
 }
@@ -39,7 +40,7 @@ def _round_step(value, step):
     return (value / step).quantize(Decimal(1), rounding=ROUND_HALF_UP) * step
 
 
-def _fmt(value, symbol, decimals, step=None):
+def _fmt(value, symbol, decimals, step=None, code=''):
     if step:
         value = _round_step(value, step)
     q = Decimal(10) ** -decimals if decimals else Decimal(1)
@@ -49,7 +50,7 @@ def _fmt(value, symbol, decimals, step=None):
     else:
         text = f'{int(value):,}'
     text = text.replace(',', '·').replace('.', ',').replace('·', '.')
-    return f'{symbol} {text}'
+    return f'{symbol} {text} {code}' if code else f'{symbol} {text}'
 
 
 _RATES = {'at': 0.0, 'rates': {}}
@@ -109,12 +110,12 @@ def money(cop, cur='COP', allow_free=True):
     symbol, decimals, step, _ = CURRENCY_DISPLAY[cur]
     if cur != 'COP' and cur != 'VES' and not get_rate(cur):
         return money(cop, 'COP', allow_free)
-    return _fmt(convert(cop, cur), symbol, decimals, step)
+    return _fmt(convert(cop, cur), symbol, decimals, step, iso_label(cur))
 
 
 def money_sum(cops, cur='COP'):
     if cur == 'VES':
         symbol, decimals, step, _ = CURRENCY_DISPLAY['VES']
         total = sum((ves_bs(c) for c in cops), Decimal(0))
-        return _fmt(total, symbol, decimals, step)
+        return _fmt(total, symbol, decimals, step, 'VES')
     return money(sum(cops), cur)

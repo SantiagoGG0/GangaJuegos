@@ -76,6 +76,11 @@ def genre_count(games, genre):
     return sum(1 for x in games if g in x.genre.lower())
 
 
+def business_hours(currency):
+    from .hours import business_hours as hours
+    return hours(currency)
+
+
 def _menu_data(currency):
     """Datos del menú, mega-menú y toast que dependen del catálogo. Se calculan
     una vez por versión del catálogo y divisa (ver apps.catalog.snapshot)."""
@@ -90,7 +95,7 @@ def _menu_data(currency):
         'games': [{'title': g.title, 'cover': shaped[g.pk]['cover_bg']} for g in games[:60]],
     }
     return {
-        'plats': [{'label': p, 'count': f'{sum(1 for g in games if p in g.platform)} juegos',
+        'plats': [{'label': p, 'count': f'{snapshot.counts()[p]} juegos',
                    'url': f'/catalogo/?platform={p}'} for p in ('PS5', 'PS4')],
         'genres': [g for g in genres if g['count']],
         'feat': shaped[feat_obj.pk] if feat_obj else None,
@@ -163,6 +168,8 @@ def global_context(request):
         'cur': current,
         'current_currency': current_code,
         'country_count': len(countries),
+        'catalog_counts': snapshot.counts(),
+        'business_hours': business_hours(current_code),
         'countries_text': countries_text,
         'nav': nav,
         'nav_key': nav_key,

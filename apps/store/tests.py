@@ -413,7 +413,7 @@ class ConsoleSelectorTests(TestCase):
         self.assertContains(resp, '$ 89.900')
         resp = self.client.get(reverse('store:detail', args=['gta-v']) + '?consola=ps4')
         self.assertEqual(resp.context['console'], 'ps4')
-        self.assertEqual(resp.context['sel_price'], '$ 74.900')
+        self.assertEqual(resp.context['sel_price'], '$ 74.900 COP')
         sec = next(a for a in resp.context['accounts'] if a['id'] == 'secundaria')
         self.assertEqual((sec['price'], sec['ok']), ('Agotada', False))
         solo = self.client.get(reverse('store:detail', args=['solo5']) + '?consola=ps4')
@@ -427,7 +427,7 @@ class ConsoleSelectorTests(TestCase):
         s['currency'] = 'USD'
         s.save()
         resp = self.client.get(reverse('store:detail', args=['gta-v']) + '?consola=ps4')
-        self.assertEqual(resp.context['sel_price'], 'US$ 18,73')  # 74.900 / 4.000
+        self.assertEqual(resp.context['sel_price'], '$ 18,73 USD')  # 74.900 / 4.000
 
     def test_cart_whatsapp_and_sold_out(self):
         add = reverse('orders:cart_add')
@@ -440,7 +440,7 @@ class ConsoleSelectorTests(TestCase):
         cart = self.client.get(reverse('store:cart'))
         subs = [i['sub'] for i in cart.context['items']]
         self.assertEqual(subs, ['PS4 · Cuenta primaria', 'PS5 · Cuenta primaria', 'PS5 · Cuenta primaria'])
-        self.assertEqual([i['price'] for i in cart.context['items']], ['$ 74.900', '$ 89.900', '$ 150.000'])
+        self.assertEqual([i['price'] for i in cart.context['items']], ['$ 74.900 COP', '$ 89.900 COP', '$ 150.000 COP'])
         self.assertEqual(cart.context['items'][0]['url'], '/juego/gta-v/?consola=ps4')
         from urllib.parse import unquote
         wa = unquote(next(m['action'] for m in cart.context['methods'] if m['id'] == 'wa'))
@@ -489,7 +489,7 @@ class CouponRequiresAccountTests(TestCase):
         auth = self.client.get(resp['Location'])
         self.assertContains(auth, 'Para usar el cupón')
         cart = self.client.get(reverse('store:cart'))
-        self.assertEqual(cart.context['total'], '$ 100.000')
+        self.assertEqual(cart.context['total'], '$ 100.000 COP')
         self.assertContains(cart, 'crea tu cuenta')
 
     def test_coupon_applies_after_signing_up(self):
@@ -498,7 +498,7 @@ class CouponRequiresAccountTests(TestCase):
         user = get_user_model().objects.create_user('c@c.co', 'secreto123', nombre='Cliente')
         self.client.force_login(user)
         cart = self.client.get(reverse('store:cart'))
-        self.assertEqual(cart.context['total'], '$ 95.000')  # 5 %
+        self.assertEqual(cart.context['total'], '$ 95.000 COP')  # 5 %
 
     def test_logged_in_user_can_apply_any_coupon(self):
         from django.contrib.auth import get_user_model
@@ -507,7 +507,7 @@ class CouponRequiresAccountTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user('d@d.co', 'secreto123', nombre='D'))
         resp = self.client.post(reverse('orders:apply_coupon'), {'code': 'PSPLUS15'})
         self.assertRedirects(resp, reverse('store:cart'), fetch_redirect_response=False)
-        self.assertEqual(self.client.get(reverse('store:cart')).context['total'], '$ 85.000')
+        self.assertEqual(self.client.get(reverse('store:cart')).context['total'], '$ 85.000 COP')
 
     def test_migration_switches_welcome_coupon_to_5_percent(self):
         import importlib
@@ -524,3 +524,236 @@ class CouponRequiresAccountTests(TestCase):
         self.assertEqual((new.tipo, new.valor, new.usos_actuales, new.activo), ('porcentaje', Decimal('5.00'), 0, True))
         self.assertFalse(Cupon.objects.get(code='BIENVENIDO10').activo)
         self.assertEqual(SiteSettings.load_fresh().promo_coupon, 'BIENVENIDO5')
+
+
+class MoneyFormatTests(TestCase):
+    """Todo precio lleva el código de la moneda junto al número."""
+
+    def test_every_currency_shows_its_code(self):
+        from decimal import Decimal
+
+        from apps.catalog.models import Divisa
+        from apps.catalog.pricing import money, money_sum
+        for code, tasa in (('USD', 4000), ('USDEC', 4000), ('MXN', 200), ('ARS', 4), ('PEN', 1000),
+                           ('CLP', 4), ('PYG', Decimal('0.5')), ('VES', 300)):
+            Divisa.objects.update_or_create(codigo=code, defaults={'pais': code, 'tasa': tasa})
+        self.assertEqual(money(79900), '$ 79.900 COP')
+        self.assertEqual(money(93000, 'USD'), '$ 23,25 USD')
+        self.assertEqual(money(93000, 'USDEC'), '$ 23,25 USD')  # Ecuador paga en dólares
+        self.assertEqual(money(93000, 'MXN'), '$ 465 MXN')
+        self.assertEqual(money(93000, 'ARS'), '$ 23.250 ARS')
+        self.assertEqual(money(93000, 'PEN'), 'S/ 93,00 PEN')
+        self.assertEqual(money(93000, 'CLP'), '$ 23.250 CLP')
+        self.assertEqual(money(93000, 'PYG'), 'Gs 186.000 PYG')
+        self.assertTrue(money(93000, 'VES').endswith(' VES'))
+        self.assertTrue(money_sum([93000, 1000], 'VES').endswith(' VES'))
+        self.assertEqual(money(0), 'Gratis')
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False)
+class CatalogCountsTests(TestCase):
+    """Cantidad de juegos y de ofertas: una sola fuente para todas las páginas."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.stamp = override_settings(CATALOG_STAMP_FILE=f'{self.tmp}/stamp')
+        self.stamp.enable()
+        for i in range(7):
+            Juego.objects.create(title=f'Juego {i}', slug=f'j{i}', platform='PS5' if i % 2 else 'PS4', genre='Acción',
+                                 price_primary=100000, price_secondary=60000,
+                                 old_price_primary=150000 if i < 3 else None)
+        Juego.objects.create(title='Oculto', slug='oculto', platform='PS5', genre='Acción', price_primary=1, active=False)
+        snapshot.bump()
+
+    def tearDown(self):
+        self.stamp.disable()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_home_meta_catalog_and_deals_agree(self):
+        import re
+        self.assertEqual(snapshot.counts(), {'games': 7, 'deals': 3, 'PS5': 3, 'PS4': 4})
+        home = self.client.get(reverse('store:home'))
+        self.assertEqual(home.context['stats'][0]['n'], '7')
+        meta = re.search(r'<meta name="description" content="([^"]*)"', home.content.decode()).group(1)
+        self.assertTrue(meta.startswith('7 juegos de PS4 y PS5'), meta)
+        self.assertEqual([p['count'] for p in home.context['mega_plats']], ['3 juegos', '4 juegos'])
+        self.assertEqual(self.client.get(reverse('store:catalog')).context['result_count'], 7)
+        self.assertEqual(self.client.get(reverse('store:deals')).context['result_count'], 3)
+        # el número sigue al catálogo real
+        Juego.objects.filter(slug='j6').update(active=False)
+        snapshot.bump()
+        self.assertContains(self.client.get(reverse('store:catalog')), 'content="6 juegos de PS4 y PS5')
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False)
+class BusinessHoursTests(TestCase):
+    """El horario (10:00–20:00 de Colombia) se muestra en la hora del país elegido."""
+
+    def test_conversion_per_country(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from apps.store.hours import business_hours
+        dec = datetime(2026, 12, 2, 12, tzinfo=ZoneInfo('America/Bogota'))
+        jul = datetime(2026, 7, 2, 12, tzinfo=ZoneInfo('America/Bogota'))
+        self.assertEqual(business_hours('COP', dec), '10:00 a 20:00, hora de Colombia')
+        self.assertEqual(business_hours('VES', dec), '11:00 a 21:00, hora de Venezuela')
+        self.assertEqual(business_hours('MXN', dec), '09:00 a 19:00, hora del centro de México')
+        self.assertEqual(business_hours('ARS', dec), '12:00 a 22:00, hora de Argentina')
+        self.assertEqual(business_hours('PEN', dec), '10:00 a 20:00, hora de Perú')
+        self.assertEqual(business_hours('USDEC', dec), '10:00 a 20:00, hora de Ecuador')
+        # cambio de horario de verano según la fecha
+        self.assertEqual(business_hours('USD', dec), '10:00 a 20:00, hora del este de EE. UU.')
+        self.assertEqual(business_hours('USD', jul), '11:00 a 21:00, hora del este de EE. UU.')
+        self.assertEqual(business_hours('CLP', dec), '12:00 a 22:00, hora de Chile')
+        self.assertEqual(business_hours('CLP', jul), '11:00 a 21:00, hora de Chile')
+        self.assertEqual(business_hours('XXX', dec), '10:00 a 20:00, hora de Colombia')
+
+    def test_pages_show_hours_of_selected_country(self):
+        from apps.catalog.models import Divisa
+        from apps.store.hours import business_hours
+        Divisa.objects.update_or_create(codigo='COP', defaults={'pais': 'Colombia', 'tasa': 1})
+        Divisa.objects.update_or_create(codigo='VES', defaults={'pais': 'Venezuela', 'tasa': 300})
+        Divisa.objects.update_or_create(codigo='USD', defaults={'pais': 'Estados Unidos', 'tasa': 4000})
+        home = self.client.get(reverse('store:home'))
+        self.assertContains(home, 'Atención de <span data-hours="1">10:00 a 20:00, hora de Colombia</span>')
+        self.assertNotContains(home, '10 a 20 h')
+        self.client.post(reverse('store:set_currency'), {'currency': 'VES'})
+        venezuela = '11:00 a 21:00, hora de Venezuela'
+        self.assertContains(self.client.get(reverse('store:home')), venezuela)
+        help_page = self.client.get(reverse('store:help'))
+        self.assertContains(help_page, f'en horario de {venezuela}, todos los días')
+        self.assertContains(help_page, f'<span data-hours="1">{venezuela}</span>', count=2)
+        self.client.post(reverse('store:set_currency'), {'currency': 'USD'})
+        self.assertContains(self.client.get(reverse('store:help')), business_hours('USD'))
+
+
+@override_settings(STORAGES=PLAIN_STORAGES, SECURE_SSL_REDIRECT=False, HERO_VIDEO_AUTOCONVERT=False)
+class HeroVideoTests(TestCase):
+    """Videos del hero: versiones optimizadas, carátula mientras carga y videos sin juego."""
+
+    def setUp(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        self.tmp = tempfile.mkdtemp()
+        self.settings_ctx = override_settings(MEDIA_ROOT=self.tmp, CATALOG_STAMP_FILE=f'{self.tmp}/stamp')
+        self.settings_ctx.enable()
+        self.juego = Juego.objects.create(title='Juego Video', slug='juego-video', platform='PS5', genre='Acción',
+                                          price_primary=100000, price_secondary=60000)
+        self.file = lambda name='trailer.mp4': SimpleUploadedFile(name, b'fake-video', content_type='video/mp4')
+        snapshot.bump()
+
+    def tearDown(self):
+        self.settings_ctx.disable()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _fake_ffmpeg(self, calls):
+        def run(args, **kw):
+            import subprocess
+            calls.append(args)
+            with open(args[-1], 'wb') as fh:
+                fh.write(b'optimizado')
+            return subprocess.CompletedProcess(args, 0, '', '')
+        return run
+
+    def test_upload_schedules_conversion_and_generates_both_versions(self):
+        import os
+        from unittest import mock
+
+        from apps.catalog import hero_video
+        from apps.catalog.models import HeroVideo
+        with mock.patch('apps.catalog.hero_video.schedule') as sched, self.captureOnCommitCallbacks(execute=True):
+            hv = HeroVideo.objects.create(juego=self.juego, video=self.file())
+        sched.assert_called_once_with(hv.pk)
+        self.assertEqual(hv.estado, 'pendiente')
+        calls = []
+        with mock.patch('apps.catalog.hero_video.ffmpeg_bin', return_value='ffmpeg'), \
+                mock.patch('apps.catalog.hero_video.subprocess.run', side_effect=self._fake_ffmpeg(calls)):
+            self.assertTrue(hero_video.transcode(hv))
+        hv.refresh_from_db()
+        self.assertEqual(hv.estado, 'listo')
+        self.assertTrue(hv.video_hd.name.endswith('-720.mp4') and hv.video_movil.name.endswith('-movil.mp4'))
+        hd, movil = calls
+        for args in calls:
+            self.assertIn('-an', args)  # sin audio
+            self.assertIn('+faststart', args)
+        self.assertIn('min(720,ih)', ' '.join(hd))
+        self.assertIn('min(480,ih)', ' '.join(movil))
+        # el home usa cada versión según el dispositivo
+        slide = self.client.get(reverse('store:home')).context['slides'][0]
+        self.assertEqual((slide['video'], slide['video_m']), (hv.video_hd.url, hv.video_movil.url))
+        self.assertEqual(slide['title'], 'Juego Video')
+        # guardar sin tocar el video no vuelve a convertir
+        with mock.patch('apps.catalog.hero_video.schedule') as sched, self.captureOnCommitCallbacks(execute=True):
+            hv.order = 3
+            hv.save()
+        sched.assert_not_called()
+        hv.refresh_from_db()
+        self.assertEqual(hv.estado, 'listo')
+        # cambiar el video borra las versiones viejas y convierte de nuevo
+        old_hd = hv.video_hd.path
+        with mock.patch('apps.catalog.hero_video.schedule') as sched, self.captureOnCommitCallbacks(execute=True):
+            hv.video = self.file('nuevo.mp4')
+            hv.save()
+        sched.assert_called_once_with(hv.pk)
+        hv.refresh_from_db()
+        self.assertEqual((hv.estado, hv.video_hd.name), ('pendiente', ''))
+        self.assertFalse(os.path.exists(old_hd))
+
+    def test_home_markup_defers_video_over_cover(self):
+        from apps.catalog.models import HeroVideo
+        HeroVideo.objects.create(juego=self.juego, video=self.file())
+        html = self.client.get(reverse('store:home')).content.decode()
+        media = html.split('data-hero-media="1"')[1].split('data-hero-disc')[0]
+        self.assertIn('class="gj-hero-video" data-src="/media/site/hero-videos/juego-video.mp4"', media)
+        self.assertIn('preload="none"', media)
+        self.assertNotIn('autoplay', media)
+        self.assertNotIn(' src=', media)
+
+    def test_failed_conversion_shows_only_the_image(self):
+        import subprocess
+        from unittest import mock
+
+        from apps.catalog import hero_video
+        from apps.catalog.models import HeroVideo
+        hv = HeroVideo.objects.create(juego=self.juego, video=self.file())
+        with mock.patch('apps.catalog.hero_video.ffmpeg_bin', return_value='ffmpeg'), \
+                mock.patch('apps.catalog.hero_video.subprocess.run',
+                           return_value=subprocess.CompletedProcess([], 1, '', 'Invalid data found when processing input')):
+            self.assertFalse(hero_video.transcode(hv))
+        hv.refresh_from_db()
+        self.assertEqual((hv.estado, hv.estado_detalle), ('error', 'Invalid data found when processing input'))
+        slide = self.client.get(reverse('store:home')).context['slides'][0]
+        self.assertEqual(slide['video'], '')
+
+    def test_video_without_game_uses_chosen_image(self):
+        from django.core.exceptions import ValidationError
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from apps.catalog.models import HeroVideo
+        hv = HeroVideo(video=self.file('promo.mp4'), titulo='Black Friday')
+        with self.assertRaises(ValidationError):
+            hv.full_clean()
+        gif = (b'GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x01\x00\x00\x00\x00,'
+               b'\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;')
+        hv.poster = SimpleUploadedFile('portada.gif', gif, content_type='image/gif')
+        hv.full_clean()
+        hv.save()
+        self.assertTrue(hv.video.name.startswith('site/hero-videos/black-friday'))
+        slide = self.client.get(reverse('store:home')).context['slides'][0]
+        self.assertEqual((slide['title'], slide['image'], slide['from']), ('Black Friday', hv.poster.url, ''))
+        self.assertEqual(slide['url'], reverse('store:catalog'))
+        self.assertEqual(str(hv), 'Video: Black Friday')
+
+    def test_command_converts_pending_videos(self):
+        from io import StringIO
+        from unittest import mock
+
+        from django.core.management import call_command
+
+        from apps.catalog.models import HeroVideo
+        hv = HeroVideo.objects.create(juego=self.juego, video=self.file())
+        with mock.patch('apps.catalog.hero_video.ffmpeg_bin', return_value='ffmpeg'), \
+                mock.patch('apps.catalog.hero_video.subprocess.run', side_effect=self._fake_ffmpeg([])):
+            call_command('convertir_videos_hero', stdout=StringIO())
+        hv.refresh_from_db()
+        self.assertEqual(hv.estado, 'listo')
