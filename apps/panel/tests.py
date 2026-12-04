@@ -626,13 +626,16 @@ class ChristmasThemeTests(TestCase):
         self.assertRedirects(self.client.post(url, {'tema_navidad': 'on'}), url)
         self.assertEqual(SiteSettings.load_fresh().tema_navidad, 'on')
         home = self.client.get(reverse('store:home'))
-        self.assertContains(home, 'class="gj-hat"')
+        self.assertNotContains(home, 'gj-hat')  # el gorrito se quitó
+        self.assertContains(home, 'gj-xmas-card')
+        self.assertContains(home, 'gj-snowdrift')
         self.assertContains(home, 'gj-lights')
         self.assertContains(home, 'gj-snow')
         self.assertContains(home, '¡Feliz Navidad!')
         self.client.post(url, {'tema_navidad': 'off'})
         home = self.client.get(reverse('store:home'))
-        self.assertNotContains(home, 'class="gj-hat"')
+        self.assertNotContains(home, 'gj-xmas-card')
+        self.assertNotContains(home, 'gj-lights')
         self.assertNotContains(home, '¡Feliz Navidad!')
         # la campaña de descuentos no cambia al guardar la decoración
         self.assertFalse(SiteSettings.load_fresh().sale_active)
