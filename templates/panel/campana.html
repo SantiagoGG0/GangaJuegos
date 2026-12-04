@@ -33,4 +33,22 @@
     <a href="/" target="_blank" rel="noopener" style="font-size:13px;font-weight:700">Ver en la tienda ↗</a>
   </div>
 </form>
+
+<form method="post" data-screen-label="Panel · Navidad" style="margin:28px 0 0;max-width:760px">
+  {% csrf_token %}
+  <div style="background:#fff;border:1px solid #E6DED2;border-radius:8px;padding:18px;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+      <span style="font-size:15px;font-weight:800">Decoración navideña</span>
+      <span style="font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;{% if xmas_now %}background:#E6F6EC;color:#14783C{% else %}background:#EFE8DD;color:#4A5A78{% endif %}">{% if xmas_now %}Visible hoy en la tienda{% else %}No se muestra hoy{% endif %}</span>
+    </div>
+    <div style="font-size:13px;line-height:19px;color:#4A5A78">Gorrito de Papá Noel en el logo, luces bajo el menú, nieve suave en el inicio y "¡Feliz Navidad!" en la cinta de arriba. Funciona junto con la campaña de descuentos.</div>
+    {% for value, label in xmas_choices %}
+    <label style="display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer">
+      <input type="radio" name="tema_navidad" value="{{ value }}" {% if row.tema_navidad == value %}checked{% endif %} style="width:16px;height:16px">
+      {{ label }}
+    </label>
+    {% endfor %}
+    <div><button type="submit" style="height:40px;padding:0 18px;border:0;border-radius:4px;background:#011E4F;color:#FCF8F3;font:italic 800 13px/1 'Archivo',sans-serif;text-transform:uppercase;cursor:pointer">Guardar decoración</button></div>
+  </div>
+</form>
 {% endblock %}

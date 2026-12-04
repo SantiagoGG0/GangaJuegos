@@ -504,6 +504,9 @@ class SiteSettings(models.Model):
     sale_title = models.CharField('nombre de la campaña', max_length=40, blank=True)
     sale_subtitle = models.CharField('texto de la campaña', max_length=160, blank=True)
     sale_ends_at = models.DateTimeField('la campaña termina', null=True, blank=True)
+    # Decoración navideña (gorrito en el logo, luces, nieve en el home).
+    XMAS_CHOICES = [('auto', 'Automática: del 1 de diciembre al 6 de enero'), ('on', 'Siempre encendida'), ('off', 'Apagada')]
+    tema_navidad = models.CharField('decoración navideña', max_length=4, choices=XMAS_CHOICES, default='auto')
 
     class Meta:
         verbose_name = 'configuración del sitio'

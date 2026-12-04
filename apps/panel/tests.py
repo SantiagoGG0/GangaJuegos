@@ -594,3 +594,45 @@ class AdminConsolePricesTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         j.refresh_from_db()
         self.assertEqual(j.option('ps4', 'secundaria'), (45000, None))
+
+
+@override_settings(SECURE_SSL_REDIRECT=False, STORAGES={
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+})
+class ChristmasThemeTests(TestCase):
+    """Decoración navideña: automática en diciembre (hasta Reyes) o manual desde el panel."""
+
+    def test_automatic_dates(self):
+        import datetime
+
+        from apps.catalog.models import SiteSettings
+        from apps.store.context_processors import christmas_on
+        row = SiteSettings.load_fresh()
+        on = [datetime.date(2026, 12, 1), datetime.date(2026, 12, 31), datetime.date(2027, 1, 6)]
+        off = [datetime.date(2026, 11, 30), datetime.date(2027, 1, 7), datetime.date(2026, 7, 15)]
+        self.assertTrue(all(christmas_on(row, d) for d in on))
+        self.assertFalse(any(christmas_on(row, d) for d in off))
+        row.tema_navidad = 'on'
+        self.assertTrue(christmas_on(row, off[0]))
+        row.tema_navidad = 'off'
+        self.assertFalse(christmas_on(row, on[0]))
+
+    def test_panel_switch_controls_store_decoration(self):
+        from apps.catalog.models import SiteSettings
+        self.client.force_login(get_user_model().objects.create_superuser('a@a.co', 'x', nombre='Admin'))
+        url = reverse('gsadmin:dashboard_campana')
+        self.assertContains(self.client.get(url), 'Decoración navideña')
+        self.assertRedirects(self.client.post(url, {'tema_navidad': 'on'}), url)
+        self.assertEqual(SiteSettings.load_fresh().tema_navidad, 'on')
+        home = self.client.get(reverse('store:home'))
+        self.assertContains(home, 'class="gj-hat"')
+        self.assertContains(home, 'gj-lights')
+        self.assertContains(home, 'gj-snow')
+        self.assertContains(home, '¡Feliz Navidad!')
+        self.client.post(url, {'tema_navidad': 'off'})
+        home = self.client.get(reverse('store:home'))
+        self.assertNotContains(home, 'class="gj-hat"')
+        self.assertNotContains(home, '¡Feliz Navidad!')
+        # la campaña de descuentos no cambia al guardar la decoración
+        self.assertFalse(SiteSettings.load_fresh().sale_active)

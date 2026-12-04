@@ -52,6 +52,18 @@ def promo_coupon(settings_row=None):
     return {'code': cupon.code, 'off': off, 'label': f'{cupon.code} · {off}'}
 
 
+def christmas_on(settings_row, today=None):
+    """¿Mostrar la decoración navideña? En automático va del 1 de diciembre
+    al 6 de enero (Reyes), en hora de Colombia."""
+    from django.utils import timezone
+
+    mode = getattr(settings_row, 'tema_navidad', 'auto') or 'auto'
+    if mode in ('on', 'off'):
+        return mode == 'on'
+    today = today or timezone.localdate()
+    return today.month == 12 or (today.month == 1 and today.day <= 6)
+
+
 def sale_campaign(settings_row, menu):
     """Campaña de descuentos activa (panel → Campaña) o None. Se oculta sola al terminar."""
     from django.utils import timezone
@@ -185,6 +197,7 @@ def global_context(request):
         ],
         'promo': promo,
         'sale': sale_campaign(settings_row, menu),
+        'xmas': christmas_on(settings_row),
         'overlay_toast': url_name in ('home', 'catalog', 'deals', 'combos', 'plus', 'giftcards'),
         'overlay_promo': bool(promo) and url_name in ('home', 'catalog', 'deals'),
         'toast_json': menu['toast_json'],

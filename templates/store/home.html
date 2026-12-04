@@ -4,6 +4,7 @@
   {% if sale %}{% include "partials/sale_banner.html" %}{% endif %}
   {% if launch %}{% include "partials/launch_banner.html" %}{% endif %}
   <section data-spotlight="1" style="position:relative;z-index:4;border-bottom:1px solid rgba(252,248,243,.1)">
+    {% if xmas %}<div class="gj-snow-wrap" aria-hidden="true"><div class="gj-snow slow"></div><div class="gj-snow"></div></div>{% endif %}
     <div class="gj-hero-fx" style="position:absolute;inset:0;overflow:hidden;pointer-events:none">
       <div data-pixels="1" style="position:absolute;inset:0"></div>
       <div style="position:absolute;inset:0;background:radial-gradient(520px circle at var(--mx,80%) calc(var(--my,160px) + 240px),rgba(252,95,1,.22),transparent 62%)"></div>

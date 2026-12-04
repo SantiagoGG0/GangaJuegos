@@ -758,8 +758,10 @@ def tab_lanzamiento(request):
             return redirect('gsadmin:dashboard_lanzamiento')
         messages.error(request, 'Revisa los campos marcados.')
     at_local = timezone.localtime(row.launch_at) if row.launch_at else None
+    from apps.store.context_processors import christmas_on
     ctx.update({
         'row': row, 'errors': errors,
+        'xmas_choices': SiteSettings.XMAS_CHOICES, 'xmas_now': christmas_on(row),
         'at_value': at_local.strftime('%Y-%m-%dT%H:%M') if at_local else '',
         'games': Juego.objects.filter(active=True).order_by('title').only('pk', 'title', 'platform'),
         'released': bool(row.launch_at and row.launch_at <= timezone.now()),
@@ -775,6 +777,13 @@ def tab_campana(request):
     ctx = base_context(request, 'campana')
     row = SiteSettings.load_fresh()
     errors = {}
+    if request.method == 'POST' and 'tema_navidad' in request.POST:
+        mode = request.POST['tema_navidad']
+        if mode in dict(SiteSettings.XMAS_CHOICES):
+            row.tema_navidad = mode
+            row.save(update_fields=['tema_navidad'])
+            messages.success(request, 'Decoración navideña: ' + dict(SiteSettings.XMAS_CHOICES)[mode].split(':')[0].lower() + '.')
+        return redirect('gsadmin:dashboard_campana')
     if request.method == 'POST':
         p = request.POST
         active = p.get('sale_active') == '1'

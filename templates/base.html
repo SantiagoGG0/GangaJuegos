@@ -24,7 +24,7 @@
 <div data-frame="1" style="min-height:100vh;overflow-x:clip;background:#011E4F;color:#FCF8F3;position:relative;display:flex;flex-direction:column">
   <div data-intro="1" style="display:none;position:absolute;inset:0;z-index:100;background:#011E4F">
     <div style="position:sticky;top:0;height:min(844px,100vh);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px">
-      <img data-intro-logo="1" src="{% static 'img/ganga-icon-256.webp' %}" width="256" height="256" alt="" style="width:128px;height:128px;object-fit:contain">
+      <span data-intro-logo="1" class="gj-logo-mark"><img src="{% static 'img/ganga-icon-256.webp' %}" width="256" height="256" alt="" style="width:128px;height:128px;object-fit:contain;display:block">{% if xmas %}{% include "partials/santa_hat.html" with hat_id="i" %}{% endif %}</span>
       <div data-intro-word="1" style="font:italic 900 36px/0.9 'Archivo',sans-serif;font-stretch:115%;text-transform:uppercase;text-align:center;color:#FCF8F3">Ganga<br><span style="color:#FC8B01">Juegos</span></div>
     </div>
   </div>

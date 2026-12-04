@@ -353,7 +353,8 @@
   }
   function logo(el) {
     if (RM || !once(el, 'lg')) return;
-    var img = el.querySelector('img'), txt = img && img.nextElementSibling, busy = false;
+    // con el gorrito de Navidad, se anima el conjunto ícono + gorrito
+    var img = el.querySelector('[data-logo-mark]') || el.querySelector('img'), txt = img && img.nextElementSibling, busy = false;
     if (!img) return;
     el.addEventListener('pointerenter', function (e) {
       if (e.pointerType !== 'mouse' || busy) return;
